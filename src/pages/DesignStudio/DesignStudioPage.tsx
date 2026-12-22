@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type Konva from 'konva';
 import {
@@ -11,11 +11,14 @@ import {
   Type,
   Shapes,
   Upload,
+  Layers,
+  Download,
   Check,
   AlertTriangle,
   Plus,
   RotateCw,
   Box,
+  LayoutGrid,
 } from 'lucide-react';
 import { TopBar } from '../../components/navigation/TopBar';
 import { Button } from '../../components/common/Button';
@@ -27,27 +30,40 @@ import {
   ProductViewer3D,
   type ProductViewer3DHandle,
 } from '../../components/design-studio/ProductViewer3D';
+import { Product2DPreview } from '../../components/design-studio/Product2DPreview';
+import { ProductSelector } from '../../components/design-studio/ProductSelector';
+import { LayerPanel } from '../../components/design-studio/LayerPanel';
+import { MockupExporter } from '../../components/design-studio/MockupExporter';
 import { CLIP_ART_GROUPS, CLIP_ART_ITEMS, type ClipArtGroup } from '../../data/clipArt';
+import {
+  getMockupModelForProduct,
+  getProductMapping,
+} from '../../data/productModelMapping';
 import { catalogService } from '../../services/catalogService';
 import { useAppStore } from '../../store/useAppStore';
-import type { DesignElement, DesignSide } from '../../types';
+import type { DesignElement, DesignSide, Product } from '../../types';
 
-type ToolTab = 'color' | 'text' | 'graphics' | 'upload';
+type ToolTab = 'color' | 'text' | 'graphics' | 'upload' | 'layers';
 const FONTS = ['Inter', 'Georgia', 'Courier New', 'Impact'];
 const TEXT_COLORS = ['#FFFFFF', '#142B45', '#E96B2C', '#171B22', '#23865A', '#D94343'];
 
 export const DesignStudioPage: React.FC = () => {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const stageRef = useRef<Konva.Stage | null>(null);
   const viewer3DRef = useRef<ProductViewer3DHandle | null>(null);
 
+  const allProducts = useMemo(() => catalogService.getProducts(), []);
   const productId = params.get('productId') ?? 'gildan-g200-mens-ultra-cotton-t-shirt';
   const colorParam = params.get('color');
   const designIdParam = params.get('designId');
 
   const product =
-    catalogService.getProductById(productId) ?? catalogService.getProducts()[0];
+    catalogService.getProductById(productId) ?? allProducts[0];
+
+  const mapping = getProductMapping(product.id);
+  const modelSpec = getMockupModelForProduct(product.id);
+  const supports3D = mapping?.mode === '3d' && modelSpec !== null;
 
   const { savedDesigns, saveDesign, addToCart } = useAppStore();
   const existing = designIdParam
@@ -63,12 +79,12 @@ export const DesignStudioPage: React.FC = () => {
     const whiteMatch = product.colors.find(
       (c) => c.name.toLowerCase() === 'white' || c.hex.toLowerCase() === '#ffffff'
     );
-    return whiteMatch ?? { name: 'White', hex: '#FFFFFF' };
+    return whiteMatch ?? product.colors[0] ?? { name: 'White', hex: '#FFFFFF' };
   }, [existing, colorParam, product.colors]);
 
   const [garmentColor, setGarmentColor] = useState(initialColor);
   const [side, setSide] = useState<DesignSide>('front');
-  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>(supports3D ? '3d' : '2d');
   const [autoRotate, setAutoRotate] = useState(false);
   const [cameraResetToken, setCameraResetToken] = useState(0);
   const [elements, setElements] = useState<DesignElement[]>(existing?.elements ?? []);
@@ -78,6 +94,7 @@ export const DesignStudioPage: React.FC = () => {
   const [tab, setTab] = useState<ToolTab>('text');
   const [clipGroup, setClipGroup] = useState<ClipArtGroup>('School');
   const [savedToast, setSavedToast] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [uploadErr, setUploadErr] = useState('');
   const [lowRes, setLowRes] = useState(false);
   const [colorPickerTarget, setColorPickerTarget] = useState<'garment' | 'text' | null>(null);
@@ -88,6 +105,16 @@ export const DesignStudioPage: React.FC = () => {
     initialColor.hex.toUpperCase() === '#FFFFFF' ? '#142B45' : '#FFFFFF'
   );
   const [textSize, setTextSize] = useState(22);
+
+  // Sync view mode when switching between a 3D product and a 2D-only product
+  useEffect(() => {
+    setViewMode(supports3D ? '3d' : '2d');
+    if (!mapping?.supportsBack && side === 'back') {
+      setSide('front');
+    }
+    setAutoRotate(false);
+    setCameraResetToken((t) => t + 1);
+  }, [product.id, supports3D, mapping?.supportsBack]);
 
   const selected = elements.find((e) => e.id === selectedId) ?? null;
 
@@ -100,6 +127,18 @@ export const DesignStudioPage: React.FC = () => {
 
   const updateEl = (id: string, u: Partial<DesignElement>) =>
     commit(elements.map((e) => (e.id === id ? { ...e, ...u } : e)));
+
+  const handleSelectProduct = (next: Product) => {
+    const nextParams = new URLSearchParams(params);
+    nextParams.set('productId', next.id);
+    nextParams.delete('designId');
+    setParams(nextParams, { replace: true });
+
+    const white = next.colors.find(
+      (c) => c.name.toLowerCase() === 'white' || c.hex.toLowerCase() === '#ffffff'
+    );
+    setGarmentColor(white ?? next.colors[0] ?? { name: 'White', hex: '#FFFFFF' });
+  };
 
   const addText = () => {
     if (!textVal.trim()) return;
@@ -183,9 +222,9 @@ export const DesignStudioPage: React.FC = () => {
   const persistDesign = () => {
     setSelectedId(null);
     const thumb =
-      viewMode === '3d'
+      supports3D && viewMode === '3d'
         ? viewer3DRef.current?.captureScreenshot() ?? stageRef.current?.toDataURL({ pixelRatio: 1 })
-        : stageRef.current?.toDataURL({ pixelRatio: 1 });
+        : stageRef.current?.toDataURL({ pixelRatio: 1 }) ?? product.image;
     const id = existing?.id ?? `des-${Date.now()}`;
     saveDesign({
       id,
@@ -223,49 +262,61 @@ export const DesignStudioPage: React.FC = () => {
     navigate('/cart');
   };
 
+  const show3DCanvas = supports3D && viewMode === '3d' && modelSpec !== null;
+
   return (
     <div className="flex flex-col pb-24">
       <TopBar title="Design Studio" showBack showCart />
 
+      {/* Universal Product Selector (all 47 catalog products) */}
+      <ProductSelector
+        products={allProducts}
+        selectedProduct={product}
+        onSelect={handleSelectProduct}
+      />
 
       {/* Top Controls */}
-      <div className="flex items-center justify-between px-3 py-2 bg-surface border-b border-border gap-1.5">
-        <div className="flex items-center gap-1 min-w-0">
-          <div className="inline-flex rounded-[10px] bg-bg p-0.5 border border-border">
-            {(['front', 'back'] as DesignSide[]).map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  setSide(s);
-                  setAutoRotate(false);
-                  setCameraResetToken((t) => t + 1);
-                  setSelectedId(null);
-                }}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-[8px] capitalize cursor-pointer ${
-                  side === s ? 'bg-surface text-primary shadow-xs' : 'text-text-secondary'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+      <div className="flex items-center justify-between flex-wrap gap-y-1.5 px-3 py-2 bg-surface border-b border-border gap-x-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {mapping?.supportsBack !== false && (
+            <div className="inline-flex rounded-[10px] bg-bg p-0.5 border border-border">
+              {(['front', 'back'] as DesignSide[]).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => {
+                    setSide(s);
+                    setAutoRotate(false);
+                    setCameraResetToken((t) => t + 1);
+                    setSelectedId(null);
+                  }}
+                  className={`px-2 py-1 text-xs font-semibold rounded-[8px] capitalize cursor-pointer ${
+                    side === s ? 'bg-surface text-primary shadow-xs' : 'text-text-secondary'
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
 
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
-            aria-label="Toggle 3D or 2D view"
-            className={`px-2 py-1 inline-flex items-center gap-1 text-[11px] font-semibold rounded-[8px] border cursor-pointer shrink-0 ${
-              viewMode === '3d'
-                ? 'bg-primary text-white border-primary'
-                : 'bg-bg text-text-secondary border-border'
-            }`}
-          >
-            <Box className="w-3.5 h-3.5" />
-            {viewMode.toUpperCase()}
-          </button>
+          {supports3D && (
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
+              aria-label="Toggle 3D or 2D view"
+              className={`px-2 py-1 inline-flex items-center gap-1 text-[11px] font-semibold rounded-[8px] border cursor-pointer shrink-0 ${
+                viewMode === '3d'
+                  ? 'bg-primary text-white border-primary'
+                  : 'bg-bg text-text-secondary border-border'
+              }`}
+            >
+              <Box className="w-3.5 h-3.5" />
+              {viewMode.toUpperCase()}
+            </button>
+          )}
 
-          {viewMode === '3d' && (
+          {show3DCanvas && (
             <button
               type="button"
               onClick={() => setAutoRotate((r) => !r)}
@@ -293,7 +344,7 @@ export const DesignStudioPage: React.FC = () => {
               setSelectedId(null);
             }}
             aria-label="Undo"
-            className="p-2 inline-flex items-center justify-center rounded-[10px] hover:bg-bg disabled:opacity-35 cursor-pointer"
+            className="p-1.5 inline-flex items-center justify-center rounded-[10px] hover:bg-bg disabled:opacity-35 cursor-pointer"
           >
             <Undo2 className="w-4 h-4" />
           </button>
@@ -307,9 +358,27 @@ export const DesignStudioPage: React.FC = () => {
               setSelectedId(null);
             }}
             aria-label="Redo"
-            className="p-2 inline-flex items-center justify-center rounded-[10px] hover:bg-bg disabled:opacity-35 cursor-pointer"
+            className="p-1.5 inline-flex items-center justify-center rounded-[10px] hover:bg-bg disabled:opacity-35 cursor-pointer"
           >
             <Redo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            aria-label="Export mockup"
+            title="Export mockup"
+            className="p-1.5 inline-flex items-center justify-center rounded-[10px] hover:bg-bg text-primary cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/studio/gallery')}
+            aria-label="Open 3D model gallery"
+            title="3D Model Gallery"
+            className="p-1.5 inline-flex items-center justify-center rounded-[10px] hover:bg-bg text-primary cursor-pointer"
+          >
+            <LayoutGrid className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -319,47 +388,58 @@ export const DesignStudioPage: React.FC = () => {
               setTimeout(() => setSavedToast(false), 1800);
             }}
             aria-label="Save draft"
-            className="px-2 py-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:bg-bg rounded-[10px] cursor-pointer"
+            className="p-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:bg-bg rounded-[10px] cursor-pointer"
           >
             {savedToast ? <Check className="w-4 h-4 text-success" /> : <Save className="w-4 h-4" />}
-            <span className="hidden sm:inline">{savedToast ? 'Saved' : 'Save'}</span>
           </button>
         </div>
       </div>
 
-      {viewMode === '3d' ? (
-        <div className="px-4 py-2 bg-bg">
+      {/* Central Viewer: 3D GLB Viewer OR Honest Original-Photo 2D Preview */}
+      <div className="px-4 py-2 bg-bg">
+        {show3DCanvas ? (
           <ProductViewer3D
             ref={viewer3DRef}
             garmentColor={garmentColor.hex}
             side={side}
             elements={elements}
+            modelSpec={modelSpec}
+            materialPreset={mapping?.materialPreset}
+            fitScale={mapping?.fitScale ?? 1}
             autoRotate={autoRotate}
             cameraResetToken={cameraResetToken}
             fallback={
-              <StudioCanvas
-                stageRef={stageRef}
-                garmentColor={garmentColor.hex}
+              <Product2DPreview
+                imageUrl={product.image}
+                productName={product.name}
                 side={side}
                 elements={elements}
                 selectedId={selectedId}
                 onSelect={setSelectedId}
-                onUpdate={updateEl}
               />
             }
           />
-        </div>
-      ) : (
-        <StudioCanvas
-          stageRef={stageRef}
-          garmentColor={garmentColor.hex}
-          side={side}
-          elements={elements}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          onUpdate={updateEl}
-        />
-      )}
+        ) : !supports3D ? (
+          <Product2DPreview
+            imageUrl={product.image}
+            productName={product.name}
+            side={side}
+            elements={elements}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+          />
+        ) : (
+          <StudioCanvas
+            stageRef={stageRef}
+            garmentColor={garmentColor.hex}
+            side={side}
+            elements={elements}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onUpdate={updateEl}
+          />
+        )}
+      </div>
 
       {selected && (
         <div className="mx-4 mb-2 px-3 py-2 bg-surface border border-border rounded-[12px] flex flex-col gap-2">
@@ -394,7 +474,7 @@ export const DesignStudioPage: React.FC = () => {
             </div>
           </div>
 
-          {viewMode === '3d' && (
+          {(show3DCanvas || !supports3D) && (
             <div className="grid grid-cols-2 gap-x-3 gap-y-2 pt-1.5 border-t border-border/60">
               <label className="flex items-center gap-2 text-[11px] text-text-secondary min-w-0">
                 <span className="w-7 shrink-0 font-medium">X</span>
@@ -453,20 +533,21 @@ export const DesignStudioPage: React.FC = () => {
       )}
 
       <div className="px-4">
-        <div className="grid grid-cols-4 gap-1 bg-surface border border-border rounded-[14px] p-1 mb-3">
+        <div className="grid grid-cols-5 gap-1 bg-surface border border-border rounded-[14px] p-1 mb-3">
           {(
             [
               { id: 'color', label: 'Color', icon: Palette },
               { id: 'text', label: 'Text', icon: Type },
-              { id: 'graphics', label: 'Graphics', icon: Shapes },
+              { id: 'graphics', label: 'Art', icon: Shapes },
               { id: 'upload', label: 'Upload', icon: Upload },
+              { id: 'layers', label: 'Layers', icon: Layers },
             ] as const
           ).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`min-h-[44px] rounded-[10px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
+              className={`min-h-[44px] rounded-[10px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
                 tab === id ? 'bg-primary text-white' : 'text-text-secondary hover:bg-bg'
               }`}
             >
@@ -510,6 +591,8 @@ export const DesignStudioPage: React.FC = () => {
           {tab === 'text' && (
             <div className="flex flex-col gap-2.5">
               <input
+                id="studio-text-input"
+                name="designText"
                 type="text"
                 aria-label="Text content"
                 value={selected?.type === 'text' ? selected.text ?? '' : textVal}
@@ -556,6 +639,7 @@ export const DesignStudioPage: React.FC = () => {
                 </label>
                 <input
                   id="studio-size"
+                  name="fontSize"
                   type="range"
                   min={14}
                   max={42}
@@ -605,6 +689,8 @@ export const DesignStudioPage: React.FC = () => {
                 <span className="text-sm font-semibold text-primary">Upload artwork</span>
                 <span className="text-xs text-text-secondary">PNG, JPG, or SVG up to 10MB</span>
                 <input
+                  id="studio-artwork-upload"
+                  name="artworkUpload"
                   type="file"
                   accept=".png,.jpg,.jpeg,.svg"
                   onChange={handleUpload}
@@ -620,12 +706,41 @@ export const DesignStudioPage: React.FC = () => {
               )}
             </div>
           )}
+
+          {tab === 'layers' && (
+            <LayerPanel
+              elements={elements}
+              activeSide={side}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onSwitchSide={setSide}
+              onDuplicate={(el) => {
+                const copy = { ...el, id: `el-${Date.now()}`, x: el.x + 10, y: el.y + 10 };
+                commit([...elements, copy]);
+                setSelectedId(copy.id);
+              }}
+              onDelete={(id) => {
+                commit(elements.filter((e) => e.id !== id));
+                if (selectedId === id) setSelectedId(null);
+              }}
+            />
+          )}
         </div>
 
         <Button variant="accent" size="lg" fullWidth onClick={handleAddToCart}>
           Add to quote cart
         </Button>
       </div>
+
+      <MockupExporter
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        productName={product.name}
+        sku={product.sku}
+        is3D={show3DCanvas}
+        viewer3DRef={viewer3DRef}
+        capture2D={() => stageRef.current?.toDataURL({ pixelRatio: 2 }) ?? null}
+      />
 
       <ColorPickerSheet
         open={colorPickerTarget !== null}

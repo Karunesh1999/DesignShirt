@@ -1,12 +1,18 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { FABRIC_PRESETS, type FabricPreset } from '../../data/garmentColors';
 
 /**
- * Generates a tileable procedural jersey-cotton roughness map.
- * Values sit in the 222-248 range (0.87-0.97 roughness) so the fabric
- * renders strictly matte with subtle woven variation and zero plastic shine.
+ * Generates a tileable procedural fabric roughness map calibrated to the
+ * selected garment fabric preset (cotton jersey, brushed fleece, piqué knit,
+ * moisture-wicking performance poly, athletic mesh, or heavy canvas).
  */
-function createCottonRoughnessTexture(size = 256): THREE.CanvasTexture {
+function createFabricRoughnessTexture(
+  size = 256,
+  roughnessMin = 220,
+  roughnessMax = 248,
+  repeat = 10
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -15,14 +21,14 @@ function createCottonRoughnessTexture(size = 256): THREE.CanvasTexture {
   if (ctx) {
     const img = ctx.createImageData(size, size);
     const data = img.data;
+    const span = roughnessMax - roughnessMin;
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        // Subtle knit wale + course pattern (jersey cotton micro-weave)
         const wale = Math.sin((x / size) * Math.PI * 64) * 0.5 + 0.5;
         const course = Math.sin((y / size) * Math.PI * 96) * 0.5 + 0.5;
         const noise = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;
         const knit = 0.45 * wale + 0.35 * course + 0.2 * noise;
-        const v = Math.round(220 + knit * 28); // 220..248 => 0.86..0.97 matte cotton
+        const v = Math.round(roughnessMin + knit * span);
         const idx = (y * size + x) * 4;
         data[idx] = v;
         data[idx + 1] = v;
@@ -36,17 +42,17 @@ function createCottonRoughnessTexture(size = 256): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(10, 10);
+  tex.repeat.set(repeat, repeat);
   tex.colorSpace = THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
 
 /**
- * Generates a subtle tileable cotton albedo micro-variation texture
+ * Generates a subtle tileable fabric albedo micro-variation texture
  * so pure white and solid colors read as real woven cloth rather than flat CG.
  */
-function createCottonAlbedoTexture(size = 256): THREE.CanvasTexture {
+function createFabricAlbedoTexture(size = 256, repeat = 12): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -74,7 +80,7 @@ function createCottonAlbedoTexture(size = 256): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(12, 12);
+  tex.repeat.set(repeat, repeat);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -88,7 +94,6 @@ export function normalizeFabricColor(hex: string): THREE.Color {
   const c = new THREE.Color(hex || '#FFFFFF');
   const hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);
-  // Keep cotton whites crisp without clipping highlights, and blacks deep while keeping folds legible
   const clampedL = Math.max(0.025, Math.min(0.92, hsl.l));
   c.setHSL(hsl.h, hsl.s, clampedL);
   return c;
@@ -97,15 +102,36 @@ export function normalizeFabricColor(hex: string): THREE.Color {
 interface UseGarmentMaterialOptions {
   baseMaterial?: THREE.Material | null;
   color: string;
+  preset?: FabricPreset;
 }
 
 /**
- * Builds and manages a photorealistic PBR cotton fabric MeshPhysicalMaterial
- * reusing the GLB's baked normal and ambient occlusion maps when available.
+ * Builds and manages a photorealistic PBR fabric MeshPhysicalMaterial
+ * calibrated to the selected garment fabric preset, reusing the GLB's
+ * baked normal and ambient occlusion maps when available.
  */
-export function useGarmentMaterial({ baseMaterial, color }: UseGarmentMaterialOptions) {
-  const roughnessMap = useMemo(() => createCottonRoughnessTexture(256), []);
-  const albedoMap = useMemo(() => createCottonAlbedoTexture(256), []);
+export function useGarmentMaterial({
+  baseMaterial,
+  color,
+  preset = 'cotton',
+}: UseGarmentMaterialOptions) {
+  const cfg = FABRIC_PRESETS[preset] ?? FABRIC_PRESETS.cotton;
+
+  const roughnessMap = useMemo(
+    () =>
+      createFabricRoughnessTexture(
+        256,
+        cfg.roughnessMin,
+        cfg.roughnessMax,
+        cfg.weaveRepeat
+      ),
+    [cfg.roughnessMin, cfg.roughnessMax, cfg.weaveRepeat]
+  );
+
+  const albedoMap = useMemo(
+    () => createFabricAlbedoTexture(256, Math.round(cfg.weaveRepeat * 1.2)),
+    [cfg.weaveRepeat]
+  );
 
   const material = useMemo(() => {
     const src = baseMaterial instanceof THREE.MeshStandardMaterial ? baseMaterial : null;
@@ -114,30 +140,28 @@ export function useGarmentMaterial({ baseMaterial, color }: UseGarmentMaterialOp
       color: normalizeFabricColor(color),
       map: albedoMap,
       roughnessMap,
-      roughness: 1.0, // Multiplied by roughnessMap (0.86-0.97)
+      roughness: 1.0,
       metalness: 0.0,
-      sheen: 0.22,
+      sheen: cfg.sheenLight,
       sheenRoughness: 0.92,
       sheenColor: new THREE.Color('#F0F2F5'),
       side: THREE.DoubleSide,
-      envMapIntensity: 0.26,
+      envMapIntensity: cfg.envIntensityLight,
     });
 
     if (src?.normalMap) {
       mat.normalMap = src.normalMap;
-      // Gentle woven normal intensity (avoid overly bumpy look)
-      mat.normalScale = new THREE.Vector2(0.55, 0.55);
+      mat.normalScale = new THREE.Vector2(cfg.normalScale, cfg.normalScale);
     }
 
     if (src?.aoMap) {
       mat.aoMap = src.aoMap;
-      mat.aoMapIntensity = 0.78;
+      mat.aoMapIntensity = cfg.aoIntensity;
     }
 
     return mat;
-  }, [baseMaterial, albedoMap, roughnessMap]);
+  }, [baseMaterial, albedoMap, roughnessMap, cfg.normalScale, cfg.aoIntensity, cfg.sheenLight, cfg.envIntensityLight]);
 
-  // Update color & subtle sheen tint dynamically without rebuilding the material
   useEffect(() => {
     const targetColor = normalizeFabricColor(color);
     material.color.copy(targetColor);
@@ -145,17 +169,15 @@ export function useGarmentMaterial({ baseMaterial, color }: UseGarmentMaterialOp
     const hsl = { h: 0, s: 0, l: 0 };
     targetColor.getHSL(hsl);
 
-    // Keep dark fabrics (black/navy) deep & rich rather than milky from bright sheen
     const isDark = hsl.l < 0.22;
-    material.sheen = isDark ? 0.08 : 0.24;
-    material.envMapIntensity = isDark ? 0.16 : 0.28;
+    material.sheen = isDark ? cfg.sheenDark : cfg.sheenLight;
+    material.envMapIntensity = isDark ? cfg.envIntensityDark : cfg.envIntensityLight;
 
     const sheen = targetColor.clone().lerp(new THREE.Color('#FFFFFF'), isDark ? 0.12 : 0.3);
     material.sheenColor.copy(sheen);
     material.needsUpdate = false;
-  }, [color, material]);
+  }, [color, material, cfg.sheenDark, cfg.sheenLight, cfg.envIntensityDark, cfg.envIntensityLight]);
 
-  // Clean up GPU resources on unmount
   useEffect(() => {
     return () => {
       roughnessMap.dispose();

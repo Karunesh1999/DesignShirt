@@ -10,15 +10,17 @@ export const DEFAULT_CAMERA_DISTANCE = 3.55;
 interface GarmentControlsProps {
   side: DesignSide;
   autoRotate: boolean;
+  cameraDistance?: number;
+  cameraPitch?: number;
   /** Increment to force camera re-center even when side is unchanged */
   cameraResetToken?: number;
-  /** Incrementing signal or explicit preset angle for instant camera jumps */
+  /** Explicit preset angle for instant camera jumps */
   presetAngle?: number | null;
 }
 
 /**
  * Interactive OrbitControls with:
- * - Front-facing default camera
+ * - Per-model front-facing default camera distance & pitch
  * - Smooth animated transitions between Front (0°) and Back (180°) views
  * - 360° auto-rotate toggle
  * - Mobile touch pinch-to-zoom & drag rotation
@@ -26,39 +28,41 @@ interface GarmentControlsProps {
 export const GarmentControls: React.FC<GarmentControlsProps> = ({
   side,
   autoRotate,
+  cameraDistance = DEFAULT_CAMERA_DISTANCE,
+  cameraPitch = 0.08,
   cameraResetToken = 0,
   presetAngle = null,
 }) => {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const { camera } = useThree();
   const isTransitioning = useRef(false);
-  const targetPos = useRef(new THREE.Vector3(0, 0.08, DEFAULT_CAMERA_DISTANCE));
+  const targetPos = useRef(new THREE.Vector3(0, cameraPitch, cameraDistance));
 
-  // Trigger smooth transition when user toggles Front / Back or re-clicks active view
   useEffect(() => {
     if (autoRotate) {
       isTransitioning.current = false;
       return;
     }
-    const dist = Math.max(2.3, Math.min(5.2, camera.position.length() || DEFAULT_CAMERA_DISTANCE));
     const zSign = side === 'back' ? -1 : 1;
-    targetPos.current.set(0, 0.08, zSign * dist);
+    targetPos.current.set(0, cameraPitch, zSign * cameraDistance);
     isTransitioning.current = true;
-  }, [side, cameraResetToken, autoRotate, camera]);
+  }, [side, cameraResetToken, autoRotate, cameraDistance, cameraPitch]);
 
-  // Instant angle jump when requested (e.g. screenshot capture)
   useEffect(() => {
     if (presetAngle === null || presetAngle === undefined) return;
     const rad = (presetAngle * Math.PI) / 180;
-    const dist = DEFAULT_CAMERA_DISTANCE;
-    camera.position.set(Math.sin(rad) * dist, 0.08, Math.cos(rad) * dist);
+    camera.position.set(
+      Math.sin(rad) * cameraDistance,
+      cameraPitch,
+      Math.cos(rad) * cameraDistance
+    );
     camera.lookAt(0, 0, 0);
     if (controlsRef.current) {
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();
     }
     isTransitioning.current = false;
-  }, [presetAngle, camera]);
+  }, [presetAngle, camera, cameraDistance, cameraPitch]);
 
   useFrame((_, delta) => {
     if (!isTransitioning.current || autoRotate) return;
@@ -82,9 +86,9 @@ export const GarmentControls: React.FC<GarmentControlsProps> = ({
       autoRotate={autoRotate}
       autoRotateSpeed={2.2}
       minDistance={1.9}
-      maxDistance={5.8}
-      minPolarAngle={Math.PI * 0.22}
-      maxPolarAngle={Math.PI * 0.78}
+      maxDistance={6.8}
+      minPolarAngle={Math.PI * 0.2}
+      maxPolarAngle={Math.PI * 0.8}
       onStart={() => {
         isTransitioning.current = false;
       }}

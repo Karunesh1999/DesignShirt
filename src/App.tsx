@@ -14,6 +14,7 @@ import { CategoriesPage } from './pages/Categories/CategoriesPage';
 import { ProductListPage } from './pages/Products/ProductListPage';
 import { ProductDetailsPage } from './pages/ProductDetails/ProductDetailsPage';
 import { DesignStudioPage } from './pages/DesignStudio/DesignStudioPage';
+import { ModelGalleryPage } from './pages/DesignStudio/ModelGalleryPage';
 import { CartPage } from './pages/Cart/CartPage';
 import { CheckoutPage } from './pages/Checkout/CheckoutPage';
 import { OrdersPage } from './pages/Orders/OrdersPage';
@@ -52,6 +53,7 @@ export function App() {
         <Route element={<MainLayout />}>
           <Route path="/home" element={<HomePage />} />
           <Route path="/studio" element={<DesignStudioPage />} />
+          <Route path="/studio/gallery" element={<ModelGalleryPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/products" element={<ProductListPage />} />

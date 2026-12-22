@@ -10,21 +10,33 @@ import React, {
 import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { DesignElement, DesignSide } from '../../types';
+import type { FabricPreset } from '../../data/garmentColors';
+import { MOCKUP_MODELS, type MockupModelSpec } from '../../data/mockupModels';
 import { StudioLighting } from './StudioLighting';
 import { GarmentModel } from './GarmentModel';
 import { DEFAULT_CAMERA_DISTANCE, GarmentControls } from './GarmentControls';
+
+export interface CaptureAngleOptions {
+  transparent?: boolean;
+  scale?: number;
+}
 
 export interface ProductViewer3DHandle {
   /** Captures the current 3D studio render as a PNG data URL */
   captureScreenshot: () => string | null;
   /** Moves the camera immediately to a yaw angle in degrees (0=front, 180=back, 90=side) */
   setCameraAngle: (yawDeg: number, pitchOffset?: number, distance?: number) => void;
+  /** Captures a clean mockup from a specific angle, optionally with transparent background */
+  captureAngle: (yawDeg: number, options?: CaptureAngleOptions) => string | null;
 }
 
 interface ProductViewer3DProps {
   garmentColor: string;
   side: DesignSide;
   elements: DesignElement[];
+  modelSpec?: MockupModelSpec;
+  materialPreset?: FabricPreset;
+  fitScale?: number;
   autoRotate?: boolean;
   cameraResetToken?: number;
   className?: string;
@@ -44,12 +56,17 @@ function isWebGLAvailable(): boolean {
 }
 
 class ViewerErrorBoundary extends Component<
-  { fallback: React.ReactNode; children: React.ReactNode },
+  { fallback: React.ReactNode; children: React.ReactNode; resetKey?: string },
   { hasError: boolean }
 > {
   state = { hasError: false };
   static getDerivedStateFromError() {
     return { hasError: true };
+  }
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
   }
   render() {
     return this.state.hasError ? this.props.fallback : this.props.children;
@@ -59,7 +76,9 @@ class ViewerErrorBoundary extends Component<
 /** Exposes imperative camera & screenshot helpers to the parent ref */
 const SceneBridge: React.FC<{
   bridgeRef: React.MutableRefObject<ProductViewer3DHandle | null>;
-}> = ({ bridgeRef }) => {
+  defaultDistance: number;
+  defaultPitch: number;
+}> = ({ bridgeRef, defaultDistance, defaultPitch }) => {
   const { gl, scene, camera } = useThree();
 
   useEffect(() => {
@@ -70,8 +89,8 @@ const SceneBridge: React.FC<{
       },
       setCameraAngle: (
         yawDeg: number,
-        pitchOffset = 0.08,
-        distance = DEFAULT_CAMERA_DISTANCE
+        pitchOffset = defaultPitch,
+        distance = defaultDistance
       ) => {
         const rad = (yawDeg * Math.PI) / 180;
         camera.position.set(
@@ -83,21 +102,68 @@ const SceneBridge: React.FC<{
         camera.updateProjectionMatrix();
         gl.render(scene, camera);
       },
+      captureAngle: (yawDeg: number, options?: CaptureAngleOptions) => {
+        const prevPos = camera.position.clone();
+        const prevBg = scene.background;
+        const prevAlpha = gl.getClearAlpha();
+
+        const rad = (yawDeg * Math.PI) / 180;
+        camera.position.set(
+          Math.sin(rad) * defaultDistance,
+          defaultPitch,
+          Math.cos(rad) * defaultDistance
+        );
+        camera.lookAt(0, 0, 0);
+        camera.updateProjectionMatrix();
+
+        if (options?.transparent) {
+          scene.background = null;
+          gl.setClearAlpha(0);
+        }
+
+        gl.render(scene, camera);
+        const dataUrl = gl.domElement.toDataURL('image/png');
+
+        // Restore live viewer state
+        scene.background = prevBg;
+        gl.setClearAlpha(prevAlpha);
+        camera.position.copy(prevPos);
+        camera.lookAt(0, 0, 0);
+        camera.updateProjectionMatrix();
+        gl.render(scene, camera);
+
+        return dataUrl;
+      },
     };
     return () => {
       bridgeRef.current = null;
     };
-  }, [gl, scene, camera, bridgeRef]);
+  }, [gl, scene, camera, bridgeRef, defaultDistance, defaultPitch]);
 
   return null;
 };
 
 /**
  * Interactive 3D Apparel Product Viewer powered by React Three Fiber & Three.js.
- * Automatically falls back to the provided 2D preview if WebGL is unavailable.
+ * Supports switching across the entire GLB model library with per-model framing,
+ * material presets, surface-conforming decals, and clean mockup exports.
  */
 export const ProductViewer3D = forwardRef<ProductViewer3DHandle, ProductViewer3DProps>(
-  ({ garmentColor, side, elements, autoRotate = false, cameraResetToken = 0, className = '', fallback }, ref) => {
+  (
+    {
+      garmentColor,
+      side,
+      elements,
+      modelSpec = MOCKUP_MODELS['classic-tshirt'],
+      materialPreset,
+      fitScale = 1,
+      autoRotate = false,
+      cameraResetToken = 0,
+      className = '',
+      fallback,
+    },
+    ref
+  ) => {
     const [webglSupported, setWebglSupported] = useState(true);
     const [isReady, setIsReady] = useState(false);
     const bridgeRef = useRef<ProductViewer3DHandle | null>(null);
@@ -110,6 +176,8 @@ export const ProductViewer3D = forwardRef<ProductViewer3DHandle, ProductViewer3D
       captureScreenshot: () => bridgeRef.current?.captureScreenshot() ?? null,
       setCameraAngle: (yawDeg, pitchOffset, distance) =>
         bridgeRef.current?.setCameraAngle(yawDeg, pitchOffset, distance),
+      captureAngle: (yawDeg, options) =>
+        bridgeRef.current?.captureAngle(yawDeg, options) ?? null,
     }));
 
     const fallbackUI = fallback ?? (
@@ -121,6 +189,9 @@ export const ProductViewer3D = forwardRef<ProductViewer3DHandle, ProductViewer3D
     if (!webglSupported) {
       return <div className={className}>{fallbackUI}</div>;
     }
+
+    const camDist = modelSpec.cameraDistance ?? DEFAULT_CAMERA_DISTANCE;
+    const camPitch = modelSpec.cameraPitch ?? 0.08;
 
     return (
       <div
@@ -138,8 +209,8 @@ export const ProductViewer3D = forwardRef<ProductViewer3DHandle, ProductViewer3D
         </div>
 
         {/* Interaction hint */}
-        <div className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 rounded-full bg-white/80 backdrop-blur px-3 py-1 text-[10px] font-medium text-text-secondary border border-border/70">
-          Drag to rotate · Pinch or scroll to zoom
+        <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap rounded-full bg-white/85 backdrop-blur px-2.5 py-0.5 text-[10px] font-medium text-text-secondary border border-border/70">
+          Drag to rotate · Pinch to zoom
         </div>
 
         {!isReady && (
@@ -151,30 +222,54 @@ export const ProductViewer3D = forwardRef<ProductViewer3DHandle, ProductViewer3D
           </div>
         )}
 
-        <ViewerErrorBoundary fallback={fallbackUI}>
+        <ViewerErrorBoundary fallback={fallbackUI} resetKey={modelSpec.id}>
           <Canvas
             shadows="percentage"
             dpr={[1, 2]}
             camera={{
-              position: [0, 0.08, DEFAULT_CAMERA_DISTANCE],
+              position: [0, camPitch, camDist],
               fov: 38,
               near: 0.1,
               far: 40,
             }}
             gl={{
               antialias: true,
+              alpha: true,
               preserveDrawingBuffer: true,
               toneMapping: THREE.ACESFilmicToneMapping,
               toneMappingExposure: 1.0,
             }}
             onCreated={() => setIsReady(true)}
           >
-            <StudioLighting shadowY={-1.08} />
-            <Suspense fallback={null}>
-              <GarmentModel color={garmentColor} elements={elements} />
+            <StudioLighting shadowY={modelSpec.shadowY} />
+            <Suspense
+              fallback={
+                <mesh>
+                  <boxGeometry args={[0.001, 0.001, 0.001]} />
+                  <meshBasicMaterial transparent opacity={0} />
+                </mesh>
+              }
+            >
+              <GarmentModel
+                color={garmentColor}
+                elements={elements}
+                modelSpec={modelSpec}
+                materialPreset={materialPreset}
+                fitScale={fitScale}
+              />
             </Suspense>
-            <GarmentControls side={side} autoRotate={autoRotate} cameraResetToken={cameraResetToken} />
-            <SceneBridge bridgeRef={bridgeRef} />
+            <GarmentControls
+              side={side}
+              autoRotate={autoRotate}
+              cameraDistance={camDist}
+              cameraPitch={camPitch}
+              cameraResetToken={cameraResetToken}
+            />
+            <SceneBridge
+              bridgeRef={bridgeRef}
+              defaultDistance={camDist}
+              defaultPitch={camPitch}
+            />
           </Canvas>
         </ViewerErrorBoundary>
       </div>
