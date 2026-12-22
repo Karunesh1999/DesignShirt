@@ -1,0 +1,483 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import type Konva from 'konva';
+import {
+  Undo2,
+  Redo2,
+  Save,
+  Copy,
+  Trash2,
+  Palette,
+  Type,
+  Shapes,
+  Upload,
+  Check,
+  AlertTriangle,
+} from 'lucide-react';
+import { TopBar } from '../../components/navigation/TopBar';
+import { Button } from '../../components/common/Button';
+import { Chip } from '../../components/common/Chip';
+import { ColorSwatch } from '../../components/product/ColorSwatch';
+import { StudioCanvas, PRINT_AREA } from '../../components/design-studio/StudioCanvas';
+import { CLIP_ART_GROUPS, CLIP_ART_ITEMS, type ClipArtGroup } from '../../data/clipArt';
+import { catalogService } from '../../services/catalogService';
+import { useAppStore } from '../../store/useAppStore';
+import type { DesignElement, DesignSide } from '../../types';
+
+type ToolTab = 'color' | 'text' | 'graphics' | 'upload';
+const FONTS = ['Inter', 'Georgia', 'Courier New', 'Impact'];
+const TEXT_COLORS = ['#FFFFFF', '#142B45', '#E96B2C', '#171B22', '#23865A', '#D94343'];
+
+export const DesignStudioPage: React.FC = () => {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const stageRef = useRef<Konva.Stage | null>(null);
+
+  const productId = params.get('productId') ?? 'adult-hooded-pullover-sweatshirt';
+  const colorParam = params.get('color');
+  const designIdParam = params.get('designId');
+
+  const product =
+    catalogService.getProductById(productId) ?? catalogService.getProducts()[0];
+
+  const { savedDesigns, saveDesign, addToCart } = useAppStore();
+  const existing = designIdParam
+    ? savedDesigns.find((d) => d.id === designIdParam)
+    : undefined;
+
+  const initialColor = useMemo(() => {
+    if (existing) return { name: existing.colorName, hex: existing.colorHex };
+    if (colorParam) {
+      const m = product.colors.find((c) => c.hex.toLowerCase() === colorParam.toLowerCase());
+      if (m) return m;
+    }
+    return product.colors[0];
+  }, [existing, colorParam, product.colors]);
+
+  const [garmentColor, setGarmentColor] = useState(initialColor);
+  const [side, setSide] = useState<DesignSide>('front');
+  const [elements, setElements] = useState<DesignElement[]>(existing?.elements ?? []);
+  const [history, setHistory] = useState<DesignElement[][]>([existing?.elements ?? []]);
+  const [histIdx, setHistIdx] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<ToolTab>('text');
+  const [clipGroup, setClipGroup] = useState<ClipArtGroup>('School');
+  const [savedToast, setSavedToast] = useState(false);
+  const [uploadErr, setUploadErr] = useState('');
+  const [lowRes, setLowRes] = useState(false);
+
+  const [textVal, setTextVal] = useState('Design A Print');
+  const [textFont, setTextFont] = useState('Inter');
+  const [textColor, setTextColor] = useState(
+    initialColor.hex.toUpperCase() === '#FFFFFF' ? '#142B45' : '#FFFFFF'
+  );
+  const [textSize, setTextSize] = useState(22);
+
+  const selected = elements.find((e) => e.id === selectedId) ?? null;
+
+  const commit = (next: DesignElement[]) => {
+    const sliced = history.slice(0, histIdx + 1);
+    setHistory([...sliced, next]);
+    setHistIdx(sliced.length);
+    setElements(next);
+  };
+
+  const updateEl = (id: string, u: Partial<DesignElement>) =>
+    commit(elements.map((e) => (e.id === id ? { ...e, ...u } : e)));
+
+  const addText = () => {
+    if (!textVal.trim()) return;
+    const el: DesignElement = {
+      id: `el-${Date.now()}`,
+      type: 'text',
+      side,
+      x: PRINT_AREA.x + 15,
+      y: PRINT_AREA.y + 40,
+      width: 120,
+      height: 40,
+      rotation: 0,
+      text: textVal.trim(),
+      fontFamily: textFont,
+      fontSize: textSize,
+      fill: textColor,
+    };
+    commit([...elements, el]);
+    setSelectedId(el.id);
+  };
+
+  const addGraphic = (item: (typeof CLIP_ART_ITEMS)[number]) => {
+    const el: DesignElement = {
+      id: `el-${Date.now()}`,
+      type: 'graphic',
+      side,
+      x: PRINT_AREA.x + 35,
+      y: PRINT_AREA.y + 50,
+      width: 80,
+      height: 80,
+      rotation: 0,
+      src: item.src,
+      label: item.label,
+    };
+    commit([...elements, el]);
+    setSelectedId(el.id);
+  };
+
+  const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setUploadErr('');
+    setLowRes(false);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/svg+xml'].includes(file.type)) {
+      setUploadErr('Upload a PNG, JPG, or SVG file.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadErr('File must be 10MB or less.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = reader.result as string;
+      const img = new window.Image();
+      img.onload = () => {
+        const isLow = file.type !== 'image/svg+xml' && (img.naturalWidth < 600 || img.naturalHeight < 600);
+        setLowRes(isLow);
+        const el: DesignElement = {
+          id: `el-${Date.now()}`,
+          type: 'image',
+          side,
+          x: PRINT_AREA.x + 25,
+          y: PRINT_AREA.y + 45,
+          width: 100,
+          height: 100,
+          rotation: 0,
+          src,
+          label: file.name,
+          lowResWarning: isLow,
+        };
+        commit([...elements, el]);
+        setSelectedId(el.id);
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const persistDesign = () => {
+    setSelectedId(null);
+    const thumb = stageRef.current?.toDataURL({ pixelRatio: 1 });
+    const id = existing?.id ?? `des-${Date.now()}`;
+    saveDesign({
+      id,
+      name: `${product.name} (${garmentColor.name})`,
+      productId: product.id,
+      productName: product.name,
+      colorName: garmentColor.name,
+      colorHex: garmentColor.hex,
+      elements,
+      thumbnailDataUrl: thumb,
+      updatedAt: new Date().toISOString(),
+    });
+    return { id, thumb };
+  };
+
+  const handleAddToCart = () => {
+    const { id, thumb } = persistDesign();
+    const locs: ('front' | 'back')[] = [];
+    if (elements.some((e) => e.side === 'front')) locs.push('front');
+    if (elements.some((e) => e.side === 'back')) locs.push('back');
+    addToCart({
+      id: `cart-${Date.now()}`,
+      productId: product.id,
+      productName: product.name,
+      sku: product.sku,
+      image: product.image,
+      colorName: garmentColor.name,
+      colorHex: garmentColor.hex,
+      sizeQuantities: { L: 12 },
+      totalQuantity: 12,
+      printLocations: locs.length ? locs : ['front'],
+      designId: id,
+      designThumbnail: thumb,
+    });
+    navigate('/cart');
+  };
+
+  return (
+    <div className="flex flex-col pb-4">
+      <TopBar title="Design Studio" showBack showCart />
+
+      <div className="px-4 py-1.5 bg-primary/5 border-b border-border text-[11px] text-primary text-center">
+        Independent prototype design studio (the external studio is currently disabled).
+      </div>
+
+      {/* Top Controls */}
+      <div className="flex items-center justify-between px-4 py-2 bg-surface border-b border-border">
+        <div className="inline-flex rounded-[10px] bg-bg p-1 border border-border">
+          {(['front', 'back'] as DesignSide[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => {
+                setSide(s);
+                setSelectedId(null);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-[8px] capitalize cursor-pointer ${
+                side === s ? 'bg-surface text-primary shadow-xs' : 'text-text-secondary'
+              }`}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={histIdx <= 0}
+            onClick={() => {
+              const i = histIdx - 1;
+              setHistIdx(i);
+              setElements(history[i]);
+              setSelectedId(null);
+            }}
+            aria-label="Undo"
+            className="tap-target inline-flex items-center justify-center rounded-[10px] hover:bg-bg disabled:opacity-35 cursor-pointer"
+          >
+            <Undo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            disabled={histIdx >= history.length - 1}
+            onClick={() => {
+              const i = histIdx + 1;
+              setHistIdx(i);
+              setElements(history[i]);
+              setSelectedId(null);
+            }}
+            aria-label="Redo"
+            className="tap-target inline-flex items-center justify-center rounded-[10px] hover:bg-bg disabled:opacity-35 cursor-pointer"
+          >
+            <Redo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              persistDesign();
+              setSavedToast(true);
+              setTimeout(() => setSavedToast(false), 1800);
+            }}
+            aria-label="Save draft"
+            className="tap-target px-2 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:bg-bg rounded-[10px] cursor-pointer"
+          >
+            {savedToast ? <Check className="w-4 h-4 text-success" /> : <Save className="w-4 h-4" />}
+            {savedToast ? 'Saved' : 'Save'}
+          </button>
+        </div>
+      </div>
+
+      <StudioCanvas
+        stageRef={stageRef}
+        garmentColor={garmentColor.hex}
+        side={side}
+        elements={elements}
+        selectedId={selectedId}
+        onSelect={setSelectedId}
+        onUpdate={updateEl}
+      />
+
+      {selected && (
+        <div className="mx-4 mb-2 px-3 py-1 bg-surface border border-border rounded-[12px] flex items-center justify-between">
+          <span className="text-xs font-medium text-text-secondary capitalize">
+            Selected: {selected.type}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                const copy = { ...selected, id: `el-${Date.now()}`, x: selected.x + 10, y: selected.y + 10 };
+                commit([...elements, copy]);
+                setSelectedId(copy.id);
+              }}
+              aria-label="Duplicate element"
+              className="tap-target inline-flex items-center justify-center hover:bg-bg rounded-[8px] cursor-pointer"
+            >
+              <Copy className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                commit(elements.filter((e) => e.id !== selected.id));
+                setSelectedId(null);
+              }}
+              aria-label="Delete element"
+              className="tap-target inline-flex items-center justify-center text-error hover:bg-bg rounded-[8px] cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="px-4">
+        <div className="grid grid-cols-4 gap-1 bg-surface border border-border rounded-[14px] p-1 mb-3">
+          {(
+            [
+              { id: 'color', label: 'Color', icon: Palette },
+              { id: 'text', label: 'Text', icon: Type },
+              { id: 'graphics', label: 'Graphics', icon: Shapes },
+              { id: 'upload', label: 'Upload', icon: Upload },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`min-h-[44px] rounded-[10px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
+                tab === id ? 'bg-primary text-white' : 'text-text-secondary hover:bg-bg'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="bg-surface border border-border rounded-[14px] p-3 mb-3">
+          {tab === 'color' && (
+            <div className="flex flex-wrap gap-1.5">
+              {product.colors.map((c) => (
+                <ColorSwatch
+                  key={c.name}
+                  name={c.name}
+                  hex={c.hex}
+                  selected={c.name === garmentColor.name}
+                  onSelect={() => setGarmentColor(c)}
+                />
+              ))}
+            </div>
+          )}
+
+          {tab === 'text' && (
+            <div className="flex flex-col gap-2.5">
+              <input
+                type="text"
+                aria-label="Text content"
+                value={selected?.type === 'text' ? selected.text ?? '' : textVal}
+                onChange={(e) =>
+                  selected?.type === 'text'
+                    ? updateEl(selected.id, { text: e.target.value })
+                    : setTextVal(e.target.value)
+                }
+                className="w-full min-h-[44px] px-3 text-sm bg-bg border border-border rounded-[10px]"
+              />
+              <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                {FONTS.map((f) => (
+                  <Chip
+                    key={f}
+                    selected={(selected?.type === 'text' ? selected.fontFamily : textFont) === f}
+                    onClick={() =>
+                      selected?.type === 'text'
+                        ? updateEl(selected.id, { fontFamily: f })
+                        : setTextFont(f)
+                    }
+                  >
+                    {f}
+                  </Chip>
+                ))}
+              </div>
+              <div className="flex items-center gap-1">
+                {TEXT_COLORS.map((hex) => (
+                  <ColorSwatch
+                    key={hex}
+                    name={hex}
+                    hex={hex}
+                    selected={(selected?.type === 'text' ? selected.fill : textColor) === hex}
+                    onSelect={() =>
+                      selected?.type === 'text'
+                        ? updateEl(selected.id, { fill: hex })
+                        : setTextColor(hex)
+                    }
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <label htmlFor="studio-size" className="text-xs font-medium text-text-secondary">
+                  Size
+                </label>
+                <input
+                  id="studio-size"
+                  type="range"
+                  min={14}
+                  max={42}
+                  value={selected?.type === 'text' ? selected.fontSize ?? 22 : textSize}
+                  onChange={(e) => {
+                    const s = Number(e.target.value);
+                    selected?.type === 'text' ? updateEl(selected.id, { fontSize: s }) : setTextSize(s);
+                  }}
+                  className="flex-1 accent-accent"
+                />
+              </div>
+              <Button variant="primary" fullWidth onClick={addText}>
+                Add text to {side}
+              </Button>
+            </div>
+          )}
+
+          {tab === 'graphics' && (
+            <div className="flex flex-col gap-2.5">
+              <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                {CLIP_ART_GROUPS.map((g) => (
+                  <Chip key={g} selected={clipGroup === g} onClick={() => setClipGroup(g)}>
+                    {g}
+                  </Chip>
+                ))}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {CLIP_ART_ITEMS.filter((i) => i.group === clipGroup).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => addGraphic(item)}
+                    className="p-2 rounded-[10px] border border-border bg-bg hover:border-accent flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <img src={item.src} alt={item.label} className="w-11 h-11 object-contain" />
+                    <span className="text-[11px] font-medium text-text">{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === 'upload' && (
+            <div className="flex flex-col gap-2">
+              <label className="flex flex-col items-center justify-center border-2 border-dashed border-border rounded-[12px] p-5 text-center cursor-pointer hover:border-accent">
+                <Upload className="w-6 h-6 text-accent mb-1" />
+                <span className="text-sm font-semibold text-primary">Upload artwork</span>
+                <span className="text-xs text-text-secondary">PNG, JPG, or SVG up to 10MB</span>
+                <input
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.svg"
+                  onChange={handleUpload}
+                  className="hidden"
+                />
+              </label>
+              {uploadErr && <p className="text-xs text-error">{uploadErr}</p>}
+              {lowRes && (
+                <div className="flex items-start gap-2 p-2.5 rounded-[10px] bg-accent/10 text-xs text-text">
+                  <AlertTriangle className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                  Low-resolution image detected. Our team offers free art cleanup.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <Button variant="accent" size="lg" fullWidth onClick={handleAddToCart}>
+          Add to quote cart
+        </Button>
+      </div>
+    </div>
+  );
+};
