@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowUpDown, Search, Shirt } from 'lucide-react';
+import { Search, Shirt } from 'lucide-react';
 import { TopBar } from '../../components/navigation/TopBar';
 import { Chip } from '../../components/common/Chip';
 import { ProductCard } from '../../components/product/ProductCard';
@@ -18,7 +18,6 @@ export const ProductListPage: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [brand, setBrand] = useState('All');
-  const [sort, setSort] = useState<'name-asc' | 'name-desc'>('name-asc');
 
   const brands = useMemo(
     () => catalogService.getBrands(activeCategory),
@@ -31,9 +30,8 @@ export const ProductListPage: React.FC = () => {
         category: activeCategory,
         search,
         brand,
-        sort,
       }),
-    [activeCategory, search, brand, sort]
+    [activeCategory, search, brand]
   );
 
   return (
@@ -44,7 +42,7 @@ export const ProductListPage: React.FC = () => {
         showCart
       />
 
-      {/* Search & Sort */}
+      {/* Search */}
       <div className="px-4 pt-3 pb-2 flex items-center gap-2">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
@@ -57,15 +55,6 @@ export const ProductListPage: React.FC = () => {
             className="w-full min-h-[44px] pl-9 pr-3 text-sm bg-surface text-text border border-border rounded-[12px] focus:border-primary"
           />
         </div>
-        <button
-          type="button"
-          onClick={() => setSort((s) => (s === 'name-asc' ? 'name-desc' : 'name-asc'))}
-          aria-label="Sort products"
-          className="tap-target px-3 bg-surface border border-border rounded-[12px] inline-flex items-center gap-1.5 text-xs font-semibold text-primary cursor-pointer"
-        >
-          <ArrowUpDown className="w-4 h-4 text-accent" />
-          {sort === 'name-asc' ? 'A–Z' : 'Z–A'}
-        </button>
       </div>
 
       {/* Category Chips */}
