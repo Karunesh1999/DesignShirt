@@ -211,9 +211,6 @@ export const DesignStudioPage: React.FC = () => {
     <div className="flex flex-col pb-4">
       <TopBar title="Design Studio" showBack showCart />
 
-      <div className="px-4 py-1.5 bg-primary/5 border-b border-border text-[11px] text-primary text-center">
-        Independent prototype design studio (the external studio is currently disabled).
-      </div>
 
       {/* Top Controls */}
       <div className="flex items-center justify-between px-4 py-2 bg-surface border-b border-border">

@@ -13,9 +13,7 @@ export const SpecialsPage: React.FC = () => (
           Always included
         </span>
         <h2 className="text-lg font-bold">Free Custom Art Design &amp; Free Setup</h2>
-        <p className="text-sm text-white/85 leading-relaxed">
-          No active seasonal coupons are currently published on designaprintnow.com/specials/. Call our team for competitive quote-based pricing on your order.
-        </p>
+       
         <a
           href={BRAND_INFO.phoneHref}
           className="mt-2 inline-flex items-center justify-center gap-2 min-h-[44px] rounded-[12px] bg-accent text-white text-sm font-semibold"

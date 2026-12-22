@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, Circle, Phone, RotateCcw } from 'lucide-react';
+import { Check, Phone, RotateCcw } from 'lucide-react';
 import { TopBar } from '../../components/navigation/TopBar';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
@@ -29,20 +29,75 @@ export const OrdersPage: React.FC = () => {
           )}
 
           <Card>
-            <h2 className="text-sm font-bold text-primary mb-3">Status timeline</h2>
-            <div className="flex flex-col gap-3">
-              {ORDER_STATUS_STEPS.map((step, i) => (
-                <div key={step} className="flex items-center gap-3">
-                  {i <= activeIdx ? (
-                    <CheckCircle2 className="w-5 h-5 text-accent shrink-0" />
-                  ) : (
-                    <Circle className="w-5 h-5 text-border shrink-0" />
-                  )}
-                  <span className={`text-sm ${i <= activeIdx ? 'font-semibold text-primary' : 'text-text-secondary'}`}>
-                    {step}
-                  </span>
-                </div>
-              ))}
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-bold text-primary">Status timeline</h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-accent/15 text-accent">
+                Step {Math.max(activeIdx + 1, 1)} of {ORDER_STATUS_STEPS.length}
+              </span>
+            </div>
+            <div className="flex flex-col">
+              {ORDER_STATUS_STEPS.map((step, i) => {
+                const isCompleted = i < activeIdx;
+                const isCurrent = i === activeIdx;
+                const isLast = i === ORDER_STATUS_STEPS.length - 1;
+
+                return (
+                  <div key={step} className="flex gap-3">
+                    <div className="flex flex-col items-center">
+                      <div
+                        className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                          isCompleted
+                            ? 'bg-accent text-white'
+                            : isCurrent
+                              ? 'bg-accent/15 text-accent ring-2 ring-accent'
+                              : 'bg-bg border border-border text-text-secondary'
+                        }`}
+                      >
+                        {isCompleted ? (
+                          <Check className="w-4 h-4 stroke-[2.5]" />
+                        ) : (
+                          <span className="text-[11px] font-bold">{i + 1}</span>
+                        )}
+                      </div>
+                      {!isLast && (
+                        <div
+                          className={`w-0.5 flex-1 min-h-[22px] my-1 rounded-full ${
+                            isCompleted ? 'bg-accent' : 'bg-border'
+                          }`}
+                        />
+                      )}
+                    </div>
+
+                    <div className={`flex-1 ${isLast ? 'pb-0' : 'pb-4'} pt-0.5`}>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-sm ${
+                            isCurrent
+                              ? 'font-bold text-primary'
+                              : isCompleted
+                                ? 'font-semibold text-primary'
+                                : 'font-medium text-text-secondary'
+                          }`}
+                        >
+                          {step}
+                        </span>
+                        {isCurrent && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-accent text-white">
+                            Current
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-text-secondary mt-0.5">
+                        {isCompleted
+                          ? 'Completed'
+                          : isCurrent
+                            ? 'In progress'
+                            : 'Pending'}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </Card>
 

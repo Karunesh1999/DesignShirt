@@ -26,12 +26,12 @@ export const SplashPage: React.FC = () => {
           alt={BRAND_INFO.name}
           className="h-14 w-auto object-contain"
         />
-        <div>
+        {/* <div>
           <h1 className="text-xl font-bold text-primary">{BRAND_INFO.name}</h1>
           <p className="text-sm text-text-secondary mt-0.5">
             {BRAND_INFO.tagline}
           </p>
-        </div>
+        </div> */}
 
         <div className="mt-6 w-8 h-8 border-3 border-border border-t-accent rounded-full animate-spin" />
       </motion.div>

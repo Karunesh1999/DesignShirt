@@ -32,9 +32,9 @@ export const CategoriesPage: React.FC = () => {
                   <h2 className="text-sm font-bold text-primary leading-snug">
                     {cat.name}
                   </h2>
-                  <p className="text-[11px] text-text-secondary line-clamp-2 mt-0.5">
+                  {/* <p className="text-[11px] text-text-secondary line-clamp-2 mt-0.5">
                     {cat.description}
-                  </p>
+                  </p> */}
                 </div>
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
                   Explore ({cat.count})

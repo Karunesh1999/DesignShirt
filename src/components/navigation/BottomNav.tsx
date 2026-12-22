@@ -44,9 +44,9 @@ export const BottomNav: React.FC = () => {
   return (
     <nav
       aria-label="Main navigation"
-      className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[406px] z-40 safe-bottom pointer-events-none"
+      className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-56px)] max-w-[356px] z-40 safe-bottom pointer-events-none"
     >
-      <div className="relative h-16 w-full pointer-events-auto">
+      <div className="relative h-14 w-full pointer-events-auto">
         {/* Floating Background Bar with Smooth Curved Notch */}
         <svg
           viewBox="0 0 100 64"
@@ -75,7 +75,7 @@ export const BottomNav: React.FC = () => {
         </motion.div>
 
         {/* Navigation Links */}
-        <div className="relative z-20 grid grid-cols-4 h-16 items-center">
+        <div className="relative z-20 grid grid-cols-4 h-14 items-center">
           {BOTTOM_NAV_ITEMS.map((item, idx) => {
             const Icon = ICONS[item.key];
             const isActive = idx === activeIndex;
@@ -88,7 +88,7 @@ export const BottomNav: React.FC = () => {
               >
                 <motion.div
                   initial={false}
-                  animate={{ y: isActive ? -22 : 0 }}
+                  animate={{ y: isActive ? -20 : 0 }}
                   transition={{ type: 'spring', stiffness: 360, damping: 30 }}
                   className="relative flex items-center justify-center"
                 >

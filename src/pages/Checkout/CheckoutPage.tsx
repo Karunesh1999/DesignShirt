@@ -1,13 +1,21 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Calendar as CalendarIcon, X } from 'lucide-react';
 import { TopBar } from '../../components/navigation/TopBar';
 import { Card } from '../../components/common/Card';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import { Calendar } from '../../components/ui/calendar';
 import { useAppStore } from '../../store/useAppStore';
 
 const checkoutSchema = z.object({
@@ -28,9 +36,24 @@ export const CheckoutPage: React.FC = () => {
   const navigate = useNavigate();
   const { cart, user, addOrder, clearCart } = useAppStore();
   const [refNum, setRefNum] = useState<string | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (calendarRef.current && !calendarRef.current.contains(e.target as Node)) {
+        setCalendarOpen(false);
+      }
+    };
+    if (calendarOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [calendarOpen]);
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors },
   } = useForm<CheckoutValues>({
@@ -110,20 +133,92 @@ export const CheckoutPage: React.FC = () => {
             <label htmlFor="eventType" className="text-xs font-semibold text-text">
               Event / Group type
             </label>
-            <select
-              id="eventType"
-              className="w-full min-h-[46px] px-3 text-sm bg-surface text-text border border-border rounded-[12px]"
-              {...register('eventType')}
-            >
-              <option>Schools</option>
-              <option>Churches</option>
-              <option>Corporate branding</option>
-              <option>Events &amp; festivals</option>
-              <option>Family reunions</option>
-              <option>Other</option>
-            </select>
+            <Controller
+              name="eventType"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger id="eventType">
+                    <SelectValue placeholder="Select event / group type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Schools">Schools</SelectItem>
+                    <SelectItem value="Churches">Churches</SelectItem>
+                    <SelectItem value="Corporate branding">Corporate branding</SelectItem>
+                    <SelectItem value="Events & festivals">Events &amp; festivals</SelectItem>
+                    <SelectItem value="Family reunions">Family reunions</SelectItem>
+                    <SelectItem value="Other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            />
           </div>
-          <Input label="Date needed (optional)" type="date" {...register('dateNeeded')} />
+          <div className="flex flex-col gap-1.5 relative" ref={calendarRef}>
+            <label htmlFor="dateNeeded" className="text-xs font-semibold text-text">
+              Date needed (optional)
+            </label>
+            <Controller
+              name="dateNeeded"
+              control={control}
+              render={({ field }) => {
+                const selectedDate = field.value
+                  ? new Date(`${field.value}T00:00:00`)
+                  : undefined;
+
+                const formatDisplay = (d: Date) =>
+                  d.toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  });
+
+                const toISODate = (d: Date) => {
+                  const y = d.getFullYear();
+                  const m = String(d.getMonth() + 1).padStart(2, '0');
+                  const day = String(d.getDate()).padStart(2, '0');
+                  return `${y}-${m}-${day}`;
+                };
+
+                return (
+                  <>
+                    <button
+                      id="dateNeeded"
+                      type="button"
+                      onClick={() => setCalendarOpen((o) => !o)}
+                      className="flex w-full min-h-[46px] items-center justify-between gap-2 rounded-[12px] border border-border bg-surface px-3 py-2 text-sm text-text transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <CalendarIcon className="h-4 w-4 text-text-secondary shrink-0" />
+                        <span className={selectedDate ? 'text-text' : 'text-text-secondary'}>
+                          {selectedDate ? formatDisplay(selectedDate) : 'Pick a date'}
+                        </span>
+                      </span>
+                      {selectedDate && (
+                        <X
+                          className="h-4 w-4 text-text-secondary hover:text-text"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            field.onChange('');
+                          }}
+                        />
+                      )}
+                    </button>
+                    {calendarOpen && (
+                      <div className="absolute left-0 top-full mt-1 z-50 rounded-[12px] border border-border bg-surface shadow-lg">
+                        <Calendar
+                          selected={selectedDate}
+                          onSelect={(date) => {
+                            field.onChange(date ? toISODate(date) : '');
+                            setCalendarOpen(false);
+                          }}
+                        />
+                      </div>
+                    )}
+                  </>
+                );
+              }}
+            />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Input label="State" error={errors.shippingState?.message} {...register('shippingState')} />
             <Input label="ZIP code" error={errors.shippingZip?.message} {...register('shippingZip')} />

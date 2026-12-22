@@ -1,5 +1,5 @@
-import React from 'react';
-import { Phone } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, Phone } from 'lucide-react';
 import { TopBar } from '../../components/navigation/TopBar';
 import { Card } from '../../components/common/Card';
 import { BRAND_INFO } from '../../utils/brand';
@@ -23,23 +23,50 @@ const FAQS = [
   },
 ];
 
-export const SupportPage: React.FC = () => (
-  <div className="flex flex-col pb-6">
-    <TopBar title="Support & FAQ" showBack />
-    <div className="p-4 flex flex-col gap-3">
-      {FAQS.map((item) => (
-        <Card key={item.q} className="p-4">
-          <h2 className="text-sm font-bold text-primary mb-1">{item.q}</h2>
-          <p className="text-xs text-text-secondary leading-relaxed">{item.a}</p>
-        </Card>
-      ))}
-      <a
-        href={BRAND_INFO.phoneHref}
-        className="inline-flex items-center justify-center gap-2 min-h-[46px] rounded-[12px] bg-accent text-white text-sm font-semibold"
-      >
-        <Phone className="w-4 h-4" />
-        Call {BRAND_INFO.phone}
-      </a>
+export const SupportPage: React.FC = () => {
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+
+  const toggleFaq = (index: number) => {
+    setOpenIndex((prev) => (prev === index ? null : index));
+  };
+
+  return (
+    <div className="flex flex-col pb-6">
+      <TopBar title="Support & FAQ" showBack />
+      <div className="p-2.5 flex flex-col gap-1">
+        {FAQS.map((item, index) => {
+          const isOpen = openIndex === index;
+          return (
+            <Card key={item.q} className="overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleFaq(index)}
+                aria-expanded={isOpen}
+                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left"
+              >
+                <h2 className="text-sm font-bold text-primary">{item.q}</h2>
+                <ChevronDown
+                  className={`w-4 h-4 shrink-0 text-text-secondary transition-transform duration-200 ${
+                    isOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              {isOpen && (
+                <div className="px-3 pb-2.5 pt-0">
+                  <p className="text-xs text-text-secondary leading-relaxed">{item.a}</p>
+                </div>
+              )}
+            </Card>
+          );
+        })}
+        <a
+          href={BRAND_INFO.phoneHref}
+          className="inline-flex items-center justify-center gap-2 min-h-[46px] rounded-[12px] bg-accent text-white text-sm font-semibold"
+        >
+          <Phone className="w-4 h-4" />
+          Call {BRAND_INFO.phone}
+        </a>
+      </div>
     </div>
-  </div>
-);
+  );
+};
