@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { MainLayout } from './layouts/MainLayout';
 import { AuthLayout } from './layouts/AuthLayout';
-import { EditorLayout } from './layouts/EditorLayout';
 import { SplashPage } from './pages/Splash/SplashPage';
 import { OnboardingPage } from './pages/Onboarding/OnboardingPage';
 import { LoginPage } from './pages/Auth/LoginPage';
@@ -50,12 +49,9 @@ export function App() {
           <Route path="/verify" element={<VerifyOtpPage />} />
         </Route>
 
-        <Route element={<EditorLayout />}>
-          <Route path="/studio" element={<DesignStudioPage />} />
-        </Route>
-
         <Route element={<MainLayout />}>
           <Route path="/home" element={<HomePage />} />
+          <Route path="/studio" element={<DesignStudioPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/products" element={<ProductListPage />} />

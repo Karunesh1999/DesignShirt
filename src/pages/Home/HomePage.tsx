@@ -32,7 +32,7 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="flex flex-col pb-6">
-      <TopBar showLogo showSearch showAccount showCart />
+      <TopBar showLogo showSearch showCart />
 
       {/* Hero Promotional Banner — Full-width Rounded Bottom Card */}
       <section className="relative w-full">

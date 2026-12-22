@@ -100,7 +100,7 @@ export const ProductDetailsPage: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col pb-24">
+    <div className="flex flex-col pb-12">
       <TopBar title={product.brand} showBack showCart />
 
       {/* Product Photograph */}
@@ -207,42 +207,42 @@ export const ProductDetailsPage: React.FC = () => {
             ))}
           </div>
         </Card>
-      </div>
 
-      {/* Sticky Actions */}
-      <div className="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-surface border-t border-border p-3 z-30 flex gap-2">
-        <Button
-          variant="outline"
-          className="flex-1"
-          onClick={() =>
-            navigate(
-              `/studio?productId=${product.id}&color=${encodeURIComponent(
-                activeColor.hex
-              )}`
-            )
-          }
-        >
-          <Palette className="w-4 h-4 text-accent" />
-          Customize
-        </Button>
-        <Button
-          variant="accent"
-          className="flex-1"
-          disabled={totalQty <= 0}
-          onClick={handleAdd}
-        >
-          {added ? (
-            <>
-              <Check className="w-4 h-4" />
-              Added!
-            </>
-          ) : (
-            <>
-              <Plus className="w-4 h-4" />
-              Add to quote
-            </>
-          )}
-        </Button>
+        {/* Action Buttons */}
+        <div className="flex gap-2.5 pt-1">
+          <Button
+            variant="outline"
+            className="flex-1 bg-surface"
+            onClick={() =>
+              navigate(
+                `/studio?productId=${product.id}&color=${encodeURIComponent(
+                  activeColor.hex
+                )}`
+              )
+            }
+          >
+            <Palette className="w-4 h-4 text-accent" />
+            Customize
+          </Button>
+          <Button
+            variant="accent"
+            className="flex-1"
+            disabled={totalQty <= 0}
+            onClick={handleAdd}
+          >
+            {added ? (
+              <>
+                <Check className="w-4 h-4" />
+                Added!
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4" />
+                Add to quote
+              </>
+            )}
+          </Button>
+        </div>
       </div>
     </div>
   );
