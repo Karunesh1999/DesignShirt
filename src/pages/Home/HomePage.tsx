@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { TopBar } from '../../components/navigation/TopBar';
 import { Card } from '../../components/common/Card';
-import { Button } from '../../components/common/Button';
 import { ProductCard } from '../../components/product/ProductCard';
 import { catalogService } from '../../services/catalogService';
 import { BRAND_INFO, getShopHoursStatus } from '../../utils/brand';
@@ -145,9 +144,7 @@ export const HomePage: React.FC = () => {
                 <h3 className="text-xs font-bold text-primary leading-snug">
                   {title}
                 </h3>
-                <p className="text-[11px] text-text-secondary leading-relaxed">
-                  {desc}
-                </p>
+               
               </div>
             </Card>
           ))}

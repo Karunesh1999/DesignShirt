@@ -1,7 +1,6 @@
 import React from 'react';
 import { Phone, Sparkles } from 'lucide-react';
 import { TopBar } from '../../components/navigation/TopBar';
-import { Card } from '../../components/common/Card';
 import { BRAND_INFO } from '../../utils/brand';
 
 export const SpecialsPage: React.FC = () => (
