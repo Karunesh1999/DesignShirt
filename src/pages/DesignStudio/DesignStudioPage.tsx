@@ -14,6 +14,8 @@ import {
   Check,
   AlertTriangle,
   Plus,
+  RotateCw,
+  Box,
 } from 'lucide-react';
 import { TopBar } from '../../components/navigation/TopBar';
 import { Button } from '../../components/common/Button';
@@ -21,6 +23,10 @@ import { Chip } from '../../components/common/Chip';
 import { ColorSwatch } from '../../components/product/ColorSwatch';
 import { ColorPickerSheet } from '../../components/product/ColorPickerSheet';
 import { StudioCanvas, PRINT_AREA } from '../../components/design-studio/StudioCanvas';
+import {
+  ProductViewer3D,
+  type ProductViewer3DHandle,
+} from '../../components/design-studio/ProductViewer3D';
 import { CLIP_ART_GROUPS, CLIP_ART_ITEMS, type ClipArtGroup } from '../../data/clipArt';
 import { catalogService } from '../../services/catalogService';
 import { useAppStore } from '../../store/useAppStore';
@@ -34,8 +40,9 @@ export const DesignStudioPage: React.FC = () => {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const stageRef = useRef<Konva.Stage | null>(null);
+  const viewer3DRef = useRef<ProductViewer3DHandle | null>(null);
 
-  const productId = params.get('productId') ?? 'adult-hooded-pullover-sweatshirt';
+  const productId = params.get('productId') ?? 'gildan-g200-mens-ultra-cotton-t-shirt';
   const colorParam = params.get('color');
   const designIdParam = params.get('designId');
 
@@ -53,11 +60,17 @@ export const DesignStudioPage: React.FC = () => {
       const m = product.colors.find((c) => c.hex.toLowerCase() === colorParam.toLowerCase());
       if (m) return m;
     }
-    return product.colors[0];
+    const whiteMatch = product.colors.find(
+      (c) => c.name.toLowerCase() === 'white' || c.hex.toLowerCase() === '#ffffff'
+    );
+    return whiteMatch ?? { name: 'White', hex: '#FFFFFF' };
   }, [existing, colorParam, product.colors]);
 
   const [garmentColor, setGarmentColor] = useState(initialColor);
   const [side, setSide] = useState<DesignSide>('front');
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [cameraResetToken, setCameraResetToken] = useState(0);
   const [elements, setElements] = useState<DesignElement[]>(existing?.elements ?? []);
   const [history, setHistory] = useState<DesignElement[][]>([existing?.elements ?? []]);
   const [histIdx, setHistIdx] = useState(0);
@@ -169,7 +182,10 @@ export const DesignStudioPage: React.FC = () => {
 
   const persistDesign = () => {
     setSelectedId(null);
-    const thumb = stageRef.current?.toDataURL({ pixelRatio: 1 });
+    const thumb =
+      viewMode === '3d'
+        ? viewer3DRef.current?.captureScreenshot() ?? stageRef.current?.toDataURL({ pixelRatio: 1 })
+        : stageRef.current?.toDataURL({ pixelRatio: 1 });
     const id = existing?.id ?? `des-${Date.now()}`;
     saveDesign({
       id,
@@ -208,31 +224,65 @@ export const DesignStudioPage: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col pb-4">
+    <div className="flex flex-col pb-24">
       <TopBar title="Design Studio" showBack showCart />
 
 
       {/* Top Controls */}
-      <div className="flex items-center justify-between px-4 py-2 bg-surface border-b border-border">
-        <div className="inline-flex rounded-[10px] bg-bg p-1 border border-border">
-          {(['front', 'back'] as DesignSide[]).map((s) => (
+      <div className="flex items-center justify-between px-3 py-2 bg-surface border-b border-border gap-1.5">
+        <div className="flex items-center gap-1 min-w-0">
+          <div className="inline-flex rounded-[10px] bg-bg p-0.5 border border-border">
+            {(['front', 'back'] as DesignSide[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  setSide(s);
+                  setAutoRotate(false);
+                  setCameraResetToken((t) => t + 1);
+                  setSelectedId(null);
+                }}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-[8px] capitalize cursor-pointer ${
+                  side === s ? 'bg-surface text-primary shadow-xs' : 'text-text-secondary'
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
+            aria-label="Toggle 3D or 2D view"
+            className={`px-2 py-1 inline-flex items-center gap-1 text-[11px] font-semibold rounded-[8px] border cursor-pointer shrink-0 ${
+              viewMode === '3d'
+                ? 'bg-primary text-white border-primary'
+                : 'bg-bg text-text-secondary border-border'
+            }`}
+          >
+            <Box className="w-3.5 h-3.5" />
+            {viewMode.toUpperCase()}
+          </button>
+
+          {viewMode === '3d' && (
             <button
-              key={s}
               type="button"
-              onClick={() => {
-                setSide(s);
-                setSelectedId(null);
-              }}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-[8px] capitalize cursor-pointer ${
-                side === s ? 'bg-surface text-primary shadow-xs' : 'text-text-secondary'
+              onClick={() => setAutoRotate((r) => !r)}
+              aria-label="Toggle 360 rotation"
+              className={`p-1.5 inline-flex items-center justify-center rounded-[8px] border cursor-pointer shrink-0 ${
+                autoRotate
+                  ? 'bg-accent/15 text-accent border-accent/40'
+                  : 'bg-bg text-text-secondary border-border hover:bg-surface'
               }`}
+              title="360° auto-rotate"
             >
-              {s}
+              <RotateCw className={`w-3.5 h-3.5 ${autoRotate ? 'animate-spin' : ''}`} />
             </button>
-          ))}
+          )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
             disabled={histIdx <= 0}
@@ -243,7 +293,7 @@ export const DesignStudioPage: React.FC = () => {
               setSelectedId(null);
             }}
             aria-label="Undo"
-            className="tap-target inline-flex items-center justify-center rounded-[10px] hover:bg-bg disabled:opacity-35 cursor-pointer"
+            className="p-2 inline-flex items-center justify-center rounded-[10px] hover:bg-bg disabled:opacity-35 cursor-pointer"
           >
             <Undo2 className="w-4 h-4" />
           </button>
@@ -257,7 +307,7 @@ export const DesignStudioPage: React.FC = () => {
               setSelectedId(null);
             }}
             aria-label="Redo"
-            className="tap-target inline-flex items-center justify-center rounded-[10px] hover:bg-bg disabled:opacity-35 cursor-pointer"
+            className="p-2 inline-flex items-center justify-center rounded-[10px] hover:bg-bg disabled:opacity-35 cursor-pointer"
           >
             <Redo2 className="w-4 h-4" />
           </button>
@@ -269,54 +319,136 @@ export const DesignStudioPage: React.FC = () => {
               setTimeout(() => setSavedToast(false), 1800);
             }}
             aria-label="Save draft"
-            className="tap-target px-2 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:bg-bg rounded-[10px] cursor-pointer"
+            className="px-2 py-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:bg-bg rounded-[10px] cursor-pointer"
           >
             {savedToast ? <Check className="w-4 h-4 text-success" /> : <Save className="w-4 h-4" />}
-            {savedToast ? 'Saved' : 'Save'}
+            <span className="hidden sm:inline">{savedToast ? 'Saved' : 'Save'}</span>
           </button>
         </div>
       </div>
 
-      <StudioCanvas
-        stageRef={stageRef}
-        garmentColor={garmentColor.hex}
-        side={side}
-        elements={elements}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        onUpdate={updateEl}
-      />
+      {viewMode === '3d' ? (
+        <div className="px-4 py-2 bg-bg">
+          <ProductViewer3D
+            ref={viewer3DRef}
+            garmentColor={garmentColor.hex}
+            side={side}
+            elements={elements}
+            autoRotate={autoRotate}
+            cameraResetToken={cameraResetToken}
+            fallback={
+              <StudioCanvas
+                stageRef={stageRef}
+                garmentColor={garmentColor.hex}
+                side={side}
+                elements={elements}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onUpdate={updateEl}
+              />
+            }
+          />
+        </div>
+      ) : (
+        <StudioCanvas
+          stageRef={stageRef}
+          garmentColor={garmentColor.hex}
+          side={side}
+          elements={elements}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onUpdate={updateEl}
+        />
+      )}
 
       {selected && (
-        <div className="mx-4 mb-2 px-3 py-1 bg-surface border border-border rounded-[12px] flex items-center justify-between">
-          <span className="text-xs font-medium text-text-secondary capitalize">
-            Selected: {selected.type}
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                const copy = { ...selected, id: `el-${Date.now()}`, x: selected.x + 10, y: selected.y + 10 };
-                commit([...elements, copy]);
-                setSelectedId(copy.id);
-              }}
-              aria-label="Duplicate element"
-              className="tap-target inline-flex items-center justify-center hover:bg-bg rounded-[8px] cursor-pointer"
-            >
-              <Copy className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                commit(elements.filter((e) => e.id !== selected.id));
-                setSelectedId(null);
-              }}
-              aria-label="Delete element"
-              className="tap-target inline-flex items-center justify-center text-error hover:bg-bg rounded-[8px] cursor-pointer"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+        <div className="mx-4 mb-2 px-3 py-2 bg-surface border border-border rounded-[12px] flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-text-secondary capitalize">
+              Selected: {selected.type} {selected.label ? `(${selected.label})` : ''}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const copy = { ...selected, id: `el-${Date.now()}`, x: selected.x + 10, y: selected.y + 10 };
+                  commit([...elements, copy]);
+                  setSelectedId(copy.id);
+                }}
+                aria-label="Duplicate element"
+                className="tap-target inline-flex items-center justify-center hover:bg-bg rounded-[8px] cursor-pointer"
+              >
+                <Copy className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  commit(elements.filter((e) => e.id !== selected.id));
+                  setSelectedId(null);
+                }}
+                aria-label="Delete element"
+                className="tap-target inline-flex items-center justify-center text-error hover:bg-bg rounded-[8px] cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
           </div>
+
+          {viewMode === '3d' && (
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2 pt-1.5 border-t border-border/60">
+              <label className="flex items-center gap-2 text-[11px] text-text-secondary min-w-0">
+                <span className="w-7 shrink-0 font-medium">X</span>
+                <input
+                  type="range"
+                  min={PRINT_AREA.x}
+                  max={PRINT_AREA.x + PRINT_AREA.width - Math.min(selected.width, PRINT_AREA.width)}
+                  value={selected.x}
+                  onChange={(e) => updateEl(selected.id, { x: Number(e.target.value) })}
+                  className="w-full min-w-0 accent-accent"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-[11px] text-text-secondary min-w-0">
+                <span className="w-7 shrink-0 font-medium">Y</span>
+                <input
+                  type="range"
+                  min={PRINT_AREA.y}
+                  max={PRINT_AREA.y + PRINT_AREA.height - Math.min(selected.height, PRINT_AREA.height)}
+                  value={selected.y}
+                  onChange={(e) => updateEl(selected.id, { y: Number(e.target.value) })}
+                  className="w-full min-w-0 accent-accent"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-[11px] text-text-secondary min-w-0">
+                <span className="w-7 shrink-0 font-medium">Size</span>
+                <input
+                  type="range"
+                  min={32}
+                  max={PRINT_AREA.width}
+                  value={selected.width}
+                  onChange={(e) => {
+                    const nextW = Number(e.target.value);
+                    const ratio = selected.height / Math.max(1, selected.width);
+                    updateEl(selected.id, {
+                      width: nextW,
+                      height: Math.min(PRINT_AREA.height, Math.round(nextW * ratio)),
+                    });
+                  }}
+                  className="w-full min-w-0 accent-accent"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-[11px] text-text-secondary min-w-0">
+                <span className="w-7 shrink-0 font-medium">Rot</span>
+                <input
+                  type="range"
+                  min={-180}
+                  max={180}
+                  value={selected.rotation}
+                  onChange={(e) => updateEl(selected.id, { rotation: Number(e.target.value) })}
+                  className="w-full min-w-0 accent-accent"
+                />
+              </label>
+            </div>
+          )}
         </div>
       )}
 
