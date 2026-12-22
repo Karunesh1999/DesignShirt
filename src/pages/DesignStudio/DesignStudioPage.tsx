@@ -13,11 +13,13 @@ import {
   Upload,
   Check,
   AlertTriangle,
+  Plus,
 } from 'lucide-react';
 import { TopBar } from '../../components/navigation/TopBar';
 import { Button } from '../../components/common/Button';
 import { Chip } from '../../components/common/Chip';
 import { ColorSwatch } from '../../components/product/ColorSwatch';
+import { ColorPickerSheet } from '../../components/product/ColorPickerSheet';
 import { StudioCanvas, PRINT_AREA } from '../../components/design-studio/StudioCanvas';
 import { CLIP_ART_GROUPS, CLIP_ART_ITEMS, type ClipArtGroup } from '../../data/clipArt';
 import { catalogService } from '../../services/catalogService';
@@ -65,6 +67,7 @@ export const DesignStudioPage: React.FC = () => {
   const [savedToast, setSavedToast] = useState(false);
   const [uploadErr, setUploadErr] = useState('');
   const [lowRes, setLowRes] = useState(false);
+  const [colorPickerTarget, setColorPickerTarget] = useState<'garment' | 'text' | null>(null);
 
   const [textVal, setTextVal] = useState('Design A Print');
   const [textFont, setTextFont] = useState('Inter');
@@ -346,16 +349,32 @@ export const DesignStudioPage: React.FC = () => {
 
         <div className="bg-surface border border-border rounded-[14px] p-3 mb-3">
           {tab === 'color' && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {product.colors.map((c) => (
                 <ColorSwatch
                   key={c.name}
                   name={c.name}
                   hex={c.hex}
-                  selected={c.name === garmentColor.name}
+                  selected={c.hex.toLowerCase() === garmentColor.hex.toLowerCase()}
                   onSelect={() => setGarmentColor(c)}
                 />
               ))}
+              <button
+                type="button"
+                onClick={() => setColorPickerTarget('garment')}
+                aria-label="Choose custom garment color"
+                className="tap-target inline-flex items-center justify-center rounded-full cursor-pointer shrink-0"
+              >
+                <span
+                  className="w-8 h-8 rounded-full flex items-center justify-center border border-border"
+                  style={{
+                    background:
+                      'conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5 text-white drop-shadow-xs" strokeWidth={2.75} />
+                </span>
+              </button>
             </div>
           )}
 
@@ -478,6 +497,29 @@ export const DesignStudioPage: React.FC = () => {
           Add to quote cart
         </Button>
       </div>
+
+      <ColorPickerSheet
+        open={colorPickerTarget !== null}
+        onClose={() => setColorPickerTarget(null)}
+        value={
+          colorPickerTarget === 'text'
+            ? selected?.type === 'text'
+              ? selected.fill ?? textColor
+              : textColor
+            : garmentColor.hex
+        }
+        onApply={(hex) => {
+          if (colorPickerTarget === 'text') {
+            if (selected?.type === 'text') {
+              updateEl(selected.id, { fill: hex });
+            } else {
+              setTextColor(hex);
+            }
+          } else {
+            setGarmentColor({ name: `Custom (${hex.toUpperCase()})`, hex });
+          }
+        }}
+      />
     </div>
   );
 };

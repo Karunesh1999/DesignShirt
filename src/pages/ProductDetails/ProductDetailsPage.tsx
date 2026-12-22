@@ -7,6 +7,7 @@ import { Button } from '../../components/common/Button';
 import { Chip } from '../../components/common/Chip';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ColorSwatch } from '../../components/product/ColorSwatch';
+import { ColorPickerSheet } from '../../components/product/ColorPickerSheet';
 import { QuantityStepper } from '../../components/product/QuantityStepper';
 import { catalogService } from '../../services/catalogService';
 import { useAppStore } from '../../store/useAppStore';
@@ -27,6 +28,8 @@ export const ProductDetailsPage: React.FC = () => {
   const product = id ? catalogService.getProductById(id) : undefined;
 
   const [colorIdx, setColorIdx] = useState(0);
+  const [customColorHex, setCustomColorHex] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedSizes, setSelectedSizes] = useState<string[]>(
     product ? [product.sizes[0]] : []
   );
@@ -58,7 +61,9 @@ export const ProductDetailsPage: React.FC = () => {
     );
   }
 
-  const activeColor = product.colors[colorIdx] ?? product.colors[0];
+  const activeColor = customColorHex
+    ? { name: `Custom (${customColorHex.toUpperCase()})`, hex: customColorHex }
+    : product.colors[colorIdx] ?? product.colors[0];
 
   const toggleSize = (sz: string) => {
     setSelectedSizes((prev) => {
@@ -112,7 +117,7 @@ export const ProductDetailsPage: React.FC = () => {
         />
       </div>
 
-      <div className="p-4 flex flex-col gap-3.5">
+      <div className="p-4 flex flex-col gap-2.5">
         <div>
           <div className="flex items-center justify-between text-xs text-text-secondary mb-1">
             <span className="font-semibold text-primary">{product.brand}</span>
@@ -141,47 +146,78 @@ export const ProductDetailsPage: React.FC = () => {
           </ul>
         </Card>
 
-        <Card>
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="text-sm font-bold text-primary">Preferred color</h2>
-            <span className="text-xs text-text-secondary">{activeColor.name}</span>
+        <Card className="p-3">
+          <div className="flex items-center justify-between mb-1.5">
+            <h2 className="text-xs font-bold text-primary">Preferred color</h2>
+            <span className="text-[11px] text-text-secondary">{activeColor.name}</span>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex items-center justify-between gap-0.5 overflow-x-auto no-scrollbar">
             {product.colors.map((c, i) => (
               <ColorSwatch
                 key={c.name}
                 name={c.name}
                 hex={c.hex}
-                selected={i === colorIdx}
-                onSelect={() => setColorIdx(i)}
+                selected={!customColorHex && i === colorIdx}
+                onSelect={() => {
+                  setCustomColorHex(null);
+                  setColorIdx(i);
+                }}
               />
             ))}
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              title="Choose any color"
+              aria-label="Choose custom color from palette"
+              className="tap-target inline-flex items-center justify-center rounded-full cursor-pointer shrink-0"
+            >
+              <span
+                className={`w-8 h-8 rounded-full flex items-center justify-center border border-border transition-transform ${
+                  customColorHex ? 'ring-2 ring-accent ring-offset-2 scale-105' : ''
+                }`}
+                style={{
+                  background: customColorHex
+                    ? customColorHex
+                    : 'conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+                }}
+              >
+                <Plus className="w-3.5 h-3.5 text-white drop-shadow-xs" strokeWidth={2.75} />
+              </span>
+            </button>
           </div>
         </Card>
 
-        <Card>
+        <ColorPickerSheet
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          value={customColorHex ?? activeColor.hex}
+          onApply={(hex) => setCustomColorHex(hex)}
+        />
+
+        <Card className="p-3">
           <div className="flex items-center justify-between mb-2">
-            <h2 className="text-sm font-bold text-primary">Sizes &amp; quantities</h2>
-            <span className="text-xs font-bold text-accent">
+            <h2 className="text-xs font-bold text-primary">Sizes &amp; quantities</h2>
+            <span className="text-[11px] font-bold text-accent">
               Total: {totalQty} pcs
             </span>
           </div>
-          <div className="flex flex-wrap gap-2 mb-3">
+          <div className="flex flex-wrap gap-1.5 mb-2">
             {product.sizes.map((sz) => (
               <Chip
                 key={sz}
                 selected={selectedSizes.includes(sz)}
                 onClick={() => toggleSize(sz)}
+                className="min-h-[32px] px-3 text-[11px]"
               >
                 {sz}
               </Chip>
             ))}
           </div>
           {selectedSizes.length > 0 && (
-            <div className="divide-y divide-border border-t border-border pt-2">
+            <div className="divide-y divide-border border-t border-border pt-1">
               {selectedSizes.map((sz) => (
-                <div key={sz} className="flex items-center justify-between py-2">
-                  <span className="text-sm font-medium text-text">Size {sz}</span>
+                <div key={sz} className="flex items-center justify-between py-1.5">
+                  <span className="text-xs font-semibold text-text">Size {sz}</span>
                   <QuantityStepper
                     label={`size ${sz}`}
                     value={quantities[sz] ?? 0}
@@ -193,14 +229,15 @@ export const ProductDetailsPage: React.FC = () => {
           )}
         </Card>
 
-        <Card>
-          <h2 className="text-sm font-bold text-primary mb-2">Print locations</h2>
-          <div className="flex flex-wrap gap-2">
+        <Card className="p-3">
+          <h2 className="text-xs font-bold text-primary mb-2">Print locations</h2>
+          <div className="flex flex-wrap gap-1.5">
             {PRINT_LOCATIONS.map((loc) => (
               <Chip
                 key={loc.id}
                 selected={locations.includes(loc.id)}
                 onClick={() => toggleLoc(loc.id)}
+                className="min-h-[32px] px-2.5 text-[11px]"
               >
                 {loc.label}
               </Chip>
