@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   BadgePercent,
-  CheckCircle2,
   PenTool,
   Phone,
   ShieldCheck,
@@ -135,7 +134,7 @@ export const HomePage: React.FC = () => {
           Discover the Design A Print Difference
         </h2>
         <div className="grid grid-cols-2 gap-3">
-          {DIFFERENCE.map(({ icon: Icon, title, desc }) => (
+          {DIFFERENCE.map(({ icon: Icon, title }) => (
             <Card key={title} className="p-3.5 flex flex-col gap-2 border-border/80">
               <div className="w-10 h-10 rounded-[12px] bg-accent/10 text-accent flex items-center justify-center shrink-0">
                 <Icon className="w-5 h-5" strokeWidth={2} />
