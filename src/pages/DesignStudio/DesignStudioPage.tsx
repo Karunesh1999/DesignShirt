@@ -31,7 +31,6 @@ import {
   type ProductViewer3DHandle,
 } from '../../components/design-studio/ProductViewer3D';
 import { Product2DPreview } from '../../components/design-studio/Product2DPreview';
-import { ProductSelector } from '../../components/design-studio/ProductSelector';
 import { LayerPanel } from '../../components/design-studio/LayerPanel';
 import { MockupExporter } from '../../components/design-studio/MockupExporter';
 import { CLIP_ART_GROUPS, CLIP_ART_ITEMS, type ClipArtGroup } from '../../data/clipArt';
@@ -41,14 +40,14 @@ import {
 } from '../../data/productModelMapping';
 import { catalogService } from '../../services/catalogService';
 import { useAppStore } from '../../store/useAppStore';
-import type { DesignElement, DesignSide, Product } from '../../types';
+import type { DesignElement, DesignSide } from '../../types';
 
 type ToolTab = 'color' | 'text' | 'graphics' | 'upload' | 'layers';
 const FONTS = ['Inter', 'Georgia', 'Courier New', 'Impact'];
 const TEXT_COLORS = ['#FFFFFF', '#142B45', '#E96B2C', '#171B22', '#23865A', '#D94343'];
 
 export const DesignStudioPage: React.FC = () => {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const stageRef = useRef<Konva.Stage | null>(null);
   const viewer3DRef = useRef<ProductViewer3DHandle | null>(null);
@@ -127,18 +126,6 @@ export const DesignStudioPage: React.FC = () => {
 
   const updateEl = (id: string, u: Partial<DesignElement>) =>
     commit(elements.map((e) => (e.id === id ? { ...e, ...u } : e)));
-
-  const handleSelectProduct = (next: Product) => {
-    const nextParams = new URLSearchParams(params);
-    nextParams.set('productId', next.id);
-    nextParams.delete('designId');
-    setParams(nextParams, { replace: true });
-
-    const white = next.colors.find(
-      (c) => c.name.toLowerCase() === 'white' || c.hex.toLowerCase() === '#ffffff'
-    );
-    setGarmentColor(white ?? next.colors[0] ?? { name: 'White', hex: '#FFFFFF' });
-  };
 
   const addText = () => {
     if (!textVal.trim()) return;
@@ -267,13 +254,6 @@ export const DesignStudioPage: React.FC = () => {
   return (
     <div className="flex flex-col pb-24">
       <TopBar title="Design Studio" showBack showCart />
-
-      {/* Universal Product Selector (all 47 catalog products) */}
-      <ProductSelector
-        products={allProducts}
-        selectedProduct={product}
-        onSelect={handleSelectProduct}
-      />
 
       {/* Top Controls */}
       <div className="flex items-center justify-between flex-wrap gap-y-1.5 px-3 py-2 bg-surface border-b border-border gap-x-2">
