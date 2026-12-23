@@ -89,16 +89,6 @@ export const OnboardingPage: React.FC = () => {
             {isLast ? 'Get Started' : 'Next'}
             <ArrowRight className="w-4 h-4" />
           </Button>
-          {isLast && (
-            <Button
-              variant="outline"
-              fullWidth
-              onClick={() => finish('/login')}
-              className="bg-surface/90 backdrop-blur-sm"
-            >
-              Sign in to account
-            </Button>
-          )}
         </div>
       </div>
     </div>

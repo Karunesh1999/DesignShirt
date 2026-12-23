@@ -4,10 +4,6 @@ import { MainLayout } from './layouts/MainLayout';
 import { AuthLayout } from './layouts/AuthLayout';
 import { SplashPage } from './pages/Splash/SplashPage';
 import { OnboardingPage } from './pages/Onboarding/OnboardingPage';
-import { LoginPage } from './pages/Auth/LoginPage';
-import { RegisterPage } from './pages/Auth/RegisterPage';
-import { ForgotPasswordPage } from './pages/Auth/ForgotPasswordPage';
-import { VerifyOtpPage } from './pages/Auth/VerifyOtpPage';
 import { HomePage } from './pages/Home/HomePage';
 import { SearchPage } from './pages/Home/SearchPage';
 import { CategoriesPage } from './pages/Categories/CategoriesPage';
@@ -44,10 +40,6 @@ export function App() {
         <Route element={<AuthLayout />}>
           <Route path="/" element={<SplashPage />} />
           <Route path="/onboarding" element={<OnboardingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/verify" element={<VerifyOtpPage />} />
         </Route>
 
         <Route element={<MainLayout />}>

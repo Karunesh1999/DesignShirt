@@ -1,8 +1,14 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Box, Image as ImageIcon, RotateCw, ArrowRight } from 'lucide-react';
+import { Box, Image as ImageIcon, RotateCw, ArrowRight, ShieldCheck } from 'lucide-react';
 import { TopBar } from '../../components/navigation/TopBar';
 import { ProductViewer3D } from '../../components/design-studio/ProductViewer3D';
+import {
+  getEditableMaterialGroups,
+  MATERIAL_GROUP_LABELS,
+  MODEL_MATERIAL_GROUPS,
+} from '../../config/productMaterialMapping';
+import { getColorVariantsForProduct } from '../../config/productColorVariants';
 import { MOCKUP_MODEL_LIST, type MockupModelSpec } from '../../data/mockupModels';
 import { PRODUCT_MODEL_MAPPING, getMappingStats } from '../../data/productModelMapping';
 import { catalogService } from '../../services/catalogService';
@@ -23,6 +29,13 @@ export const ModelGalleryPage: React.FC = () => {
   const mappedSkusForModel = Object.values(PRODUCT_MODEL_MAPPING).filter(
     (m) => m.mode === '3d' && m.modelId === activeModel.id
   );
+
+  const sampleProductId = mappedSkusForModel[0]?.productId;
+  const activeVariants = sampleProductId
+    ? getColorVariantsForProduct(sampleProductId)
+    : SWATCHES.map((hex) => ({ name: hex, hex, available: true }));
+  const editableGroups = getEditableMaterialGroups(activeModel.id);
+  const protectedTrims = MODEL_MATERIAL_GROUPS[activeModel.id]?.protectedTrim ?? [];
 
   const twoDProducts = allProducts.filter(
     (p) => PRODUCT_MODEL_MAPPING[p.id]?.mode === '2d'
@@ -101,23 +114,43 @@ export const ModelGalleryPage: React.FC = () => {
           />
 
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              {SWATCHES.map((hex) => (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {activeVariants.map((v) => (
                 <button
-                  key={hex}
+                  key={v.name}
                   type="button"
-                  onClick={() => setColor(hex)}
-                  aria-label={`Color ${hex}`}
+                  title={v.name}
+                  onClick={() => setColor(v.hex)}
+                  aria-label={`Color ${v.name}`}
                   className={`w-6 h-6 rounded-full border cursor-pointer ${
-                    color === hex ? 'ring-2 ring-accent border-primary' : 'border-border'
+                    color.toLowerCase() === v.hex.toLowerCase()
+                      ? 'ring-2 ring-accent border-primary'
+                      : 'border-border'
                   }`}
-                  style={{ backgroundColor: hex }}
+                  style={{ backgroundColor: v.hex }}
                 />
               ))}
             </div>
-            <span className="text-[10px] font-semibold text-text-secondary">
+            <span className="text-[10px] font-semibold text-text-secondary shrink-0">
               {mappedSkusForModel.length} SKU{mappedSkusForModel.length === 1 ? '' : 's'}
             </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {editableGroups.map((g) => (
+              <span
+                key={g}
+                className="px-2 py-0.5 rounded-full bg-bg border border-border text-[9px] font-semibold text-primary"
+              >
+                {MATERIAL_GROUP_LABELS[g]}
+              </span>
+            ))}
+            {protectedTrims.length > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success/10 border border-success/30 text-[9px] font-semibold text-success">
+                <ShieldCheck className="w-2.5 h-2.5" />
+                {protectedTrims.length} protected trim{protectedTrims.length === 1 ? '' : 's'}
+              </span>
+            )}
           </div>
 
           <p className="text-[11px] text-text-secondary leading-snug">{activeModel.notes}</p>

@@ -11,6 +11,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { DesignElement, DesignSide } from '../../types';
 import type { FabricPreset } from '../../data/garmentColors';
+import type { MaterialGroupKey } from '../../config/productMaterialMapping';
 import { MOCKUP_MODELS, type MockupModelSpec } from '../../data/mockupModels';
 import { StudioLighting } from './StudioLighting';
 import { GarmentModel } from './GarmentModel';
@@ -32,6 +33,7 @@ export interface ProductViewer3DHandle {
 
 interface ProductViewer3DProps {
   garmentColor: string;
+  partColors?: Partial<Record<MaterialGroupKey, string>>;
   side: DesignSide;
   elements: DesignElement[];
   modelSpec?: MockupModelSpec;
@@ -152,6 +154,7 @@ export const ProductViewer3D = forwardRef<ProductViewer3DHandle, ProductViewer3D
   (
     {
       garmentColor,
+      partColors,
       side,
       elements,
       modelSpec = MOCKUP_MODELS['classic-tshirt'],
@@ -252,6 +255,7 @@ export const ProductViewer3D = forwardRef<ProductViewer3DHandle, ProductViewer3D
             >
               <GarmentModel
                 color={garmentColor}
+                partColors={partColors}
                 elements={elements}
                 modelSpec={modelSpec}
                 materialPreset={materialPreset}

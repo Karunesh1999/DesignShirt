@@ -6,8 +6,6 @@ import {
   ClipboardList,
   ExternalLink,
   HelpCircle,
-  LogIn,
-  LogOut,
   Mail,
   Palette,
   Phone,
@@ -21,7 +19,7 @@ import { BRAND_INFO } from '../../utils/brand';
 
 export const AccountPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, logout, savedDesigns, orders } = useAppStore();
+  const { user, savedDesigns, orders } = useAppStore();
 
   const links = [
     { icon: Palette, label: 'Saved designs', sub: `${savedDesigns.length} saved drafts`, to: '/saved-designs' },
@@ -49,25 +47,6 @@ export const AccountPage: React.FC = () => {
               </p>
             </div>
           </div>
-          {user.isAuthenticated ? (
-            <button
-              type="button"
-              onClick={logout}
-              className="tap-target px-3 rounded-[10px] bg-bg text-xs font-semibold text-primary inline-flex items-center gap-1 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Logout
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="tap-target px-3 rounded-[10px] bg-accent text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              Sign in
-            </button>
-          )}
         </Card>
 
         <Card padded={false} className="overflow-hidden divide-y divide-border">

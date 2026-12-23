@@ -15,7 +15,6 @@ import {
   Download,
   Check,
   AlertTriangle,
-  Plus,
   RotateCw,
   Box,
   LayoutGrid,
@@ -31,8 +30,10 @@ import {
   type ProductViewer3DHandle,
 } from '../../components/design-studio/ProductViewer3D';
 import { Product2DPreview } from '../../components/design-studio/Product2DPreview';
+import { UniversalColorSelector } from '../../components/design-studio/UniversalColorSelector';
 import { LayerPanel } from '../../components/design-studio/LayerPanel';
 import { MockupExporter } from '../../components/design-studio/MockupExporter';
+import { getColorVariantsForProduct } from '../../config/productColorVariants';
 import { CLIP_ART_GROUPS, CLIP_ART_ITEMS, type ClipArtGroup } from '../../data/clipArt';
 import {
   getMockupModelForProduct,
@@ -40,6 +41,7 @@ import {
 } from '../../data/productModelMapping';
 import { catalogService } from '../../services/catalogService';
 import { useAppStore } from '../../store/useAppStore';
+import { useDesignStudioStore } from '../../store/designStudioStore';
 import type { DesignElement, DesignSide } from '../../types';
 
 type ToolTab = 'color' | 'text' | 'graphics' | 'upload' | 'layers';
@@ -65,6 +67,19 @@ export const DesignStudioPage: React.FC = () => {
   const supports3D = mapping?.mode === '3d' && modelSpec !== null;
 
   const { savedDesigns, saveDesign, addToCart } = useAppStore();
+  const studioPartColors = useDesignStudioStore((s) => s.partColors);
+  const setStudioPartColor = useDesignStudioStore((s) => s.setPartColor);
+  const resetStudioPartColors = useDesignStudioStore((s) => s.resetPartColors);
+  const selectStudioProduct = useDesignStudioStore((s) => s.selectProduct);
+  const selectStudioColor = useDesignStudioStore((s) => s.selectColor);
+  const setStudioView = useDesignStudioStore((s) => s.setView);
+  const updateStudioDesign = useDesignStudioStore((s) => s.updateDesign);
+
+  const availableColorVariants = useMemo(
+    () => getColorVariantsForProduct(product.id),
+    [product.id]
+  );
+
   const existing = designIdParam
     ? savedDesigns.find((d) => d.id === designIdParam)
     : undefined;
@@ -74,6 +89,7 @@ export const DesignStudioPage: React.FC = () => {
     if (colorParam) {
       const m = product.colors.find((c) => c.hex.toLowerCase() === colorParam.toLowerCase());
       if (m) return m;
+      return { name: `Custom (${colorParam.toUpperCase()})`, hex: colorParam };
     }
     const whiteMatch = product.colors.find(
       (c) => c.name.toLowerCase() === 'white' || c.hex.toLowerCase() === '#ffffff'
@@ -105,7 +121,7 @@ export const DesignStudioPage: React.FC = () => {
   );
   const [textSize, setTextSize] = useState(22);
 
-  // Sync view mode when switching between a 3D product and a 2D-only product
+  // Sync view mode & global designStudioStore when switching products or color
   useEffect(() => {
     setViewMode(supports3D ? '3d' : '2d');
     if (!mapping?.supportsBack && side === 'back') {
@@ -113,7 +129,20 @@ export const DesignStudioPage: React.FC = () => {
     }
     setAutoRotate(false);
     setCameraResetToken((t) => t + 1);
+    selectStudioProduct(product.id, initialColor.hex);
   }, [product.id, supports3D, mapping?.supportsBack]);
+
+  useEffect(() => {
+    selectStudioColor(garmentColor.hex, garmentColor.name);
+  }, [garmentColor.hex, garmentColor.name, selectStudioColor]);
+
+  useEffect(() => {
+    setStudioView(side);
+  }, [side, setStudioView]);
+
+  useEffect(() => {
+    updateStudioDesign(elements);
+  }, [elements, updateStudioDesign]);
 
   const selected = elements.find((e) => e.id === selectedId) ?? null;
 
@@ -381,6 +410,7 @@ export const DesignStudioPage: React.FC = () => {
           <ProductViewer3D
             ref={viewer3DRef}
             garmentColor={garmentColor.hex}
+            partColors={studioPartColors}
             side={side}
             elements={elements}
             modelSpec={modelSpec}
@@ -539,33 +569,17 @@ export const DesignStudioPage: React.FC = () => {
 
         <div className="bg-surface border border-border rounded-[14px] p-3 mb-3">
           {tab === 'color' && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {product.colors.map((c) => (
-                <ColorSwatch
-                  key={c.name}
-                  name={c.name}
-                  hex={c.hex}
-                  selected={c.hex.toLowerCase() === garmentColor.hex.toLowerCase()}
-                  onSelect={() => setGarmentColor(c)}
-                />
-              ))}
-              <button
-                type="button"
-                onClick={() => setColorPickerTarget('garment')}
-                aria-label="Choose custom garment color"
-                className="tap-target inline-flex items-center justify-center rounded-full cursor-pointer shrink-0"
-              >
-                <span
-                  className="w-8 h-8 rounded-full flex items-center justify-center border border-border"
-                  style={{
-                    background:
-                      'conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
-                  }}
-                >
-                  <Plus className="w-3.5 h-3.5 text-white drop-shadow-xs" strokeWidth={2.75} />
-                </span>
-              </button>
-            </div>
+            <UniversalColorSelector
+              availableColors={availableColorVariants}
+              selectedColor={garmentColor.hex}
+              selectedColorName={garmentColor.name}
+              modelId={supports3D ? modelSpec?.id : undefined}
+              partColors={studioPartColors}
+              onSelectColor={(hex, name) => setGarmentColor({ name, hex })}
+              onSelectPartColor={setStudioPartColor}
+              onResetPartColors={resetStudioPartColors}
+              onOpenCustomPicker={() => setColorPickerTarget('garment')}
+            />
           )}
 
           {tab === 'text' && (

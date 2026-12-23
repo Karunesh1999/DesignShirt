@@ -11,6 +11,7 @@ import { ColorPickerSheet } from '../../components/product/ColorPickerSheet';
 import { QuantityStepper } from '../../components/product/QuantityStepper';
 import { catalogService } from '../../services/catalogService';
 import { useAppStore } from '../../store/useAppStore';
+import { useDesignStudioStore } from '../../store/designStudioStore';
 import type { PrintLocation } from '../../types';
 
 const PRINT_LOCATIONS: { id: PrintLocation; label: string }[] = [
@@ -26,6 +27,9 @@ export const ProductDetailsPage: React.FC = () => {
   const addToCart = useAppStore((s) => s.addToCart);
 
   const product = id ? catalogService.getProductById(id) : undefined;
+  const selectStudioProduct = useDesignStudioStore((s) => s.selectProduct);
+  const selectStudioColor = useDesignStudioStore((s) => s.selectColor);
+  const selectStudioSize = useDesignStudioStore((s) => s.selectSize);
 
   const [colorIdx, setColorIdx] = useState(0);
   const [customColorHex, setCustomColorHex] = useState<string | null>(null);
@@ -250,13 +254,18 @@ export const ProductDetailsPage: React.FC = () => {
           <Button
             variant="outline"
             className="flex-1 bg-surface"
-            onClick={() =>
+            onClick={() => {
+              selectStudioProduct(product.id, activeColor.hex);
+              selectStudioColor(activeColor.hex, activeColor.name);
+              if (selectedSizes[0]) {
+                selectStudioSize(selectedSizes[0]);
+              }
               navigate(
                 `/studio?productId=${product.id}&color=${encodeURIComponent(
                   activeColor.hex
                 )}`
-              )
-            }
+              );
+            }}
           >
             <Palette className="w-4 h-4 text-accent" />
             Customize
